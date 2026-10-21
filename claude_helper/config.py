@@ -9,6 +9,8 @@ Settings live in $XDG_CONFIG_HOME/claude-helper/config.toml, all optional:
     claude_bin = "~/.local/bin/claude"     # the binary the official installer manages
     md_roots = ["~"]                       # where `md` looks for CLAUDE.md files
     browser = ""                           # empty: google-chrome, then chromium
+    memory_slice = ""                      # systemd user slice every session runs in (e.g.
+                                           # "claude.slice"): one memory cap for all of them
 """
 import os
 import tomllib
@@ -20,6 +22,7 @@ DEFAULTS = {
     "claude_bin": "~/.local/bin/claude",
     "md_roots": ["~"],
     "browser": "",
+    "memory_slice": "",
 }
 
 REPO = Path(__file__).resolve().parent.parent

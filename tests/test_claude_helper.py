@@ -168,6 +168,18 @@ marker="$HOME/.local/state/claude-helper/relaunch/$CLAUDE_HELPER_LAUNCHER_PID"
         ])
 
 
+    def test_claude_command_runs_in_the_memory_slice(self):
+        real = Path("/bin/claude")
+        self.assertEqual(launch.claude_command(real, ["-c"]), ["/bin/claude", "-c"])
+        self.configure('memory_slice = "claude.slice"\n')
+        with mock.patch.object(launch.shutil, "which", return_value="/usr/bin/systemd-run"):
+            self.assertEqual(launch.claude_command(real, ["-c"]), [
+                "systemd-run", "--user", "--scope", "--quiet", "--collect", "--slice=claude.slice",
+                "--", "/bin/claude", "-c"])
+        with mock.patch.object(launch.shutil, "which", return_value=None), \
+                self.assertRaises(SystemExit):
+            launch.claude_command(real, ["-c"])
+
 class Sessions(Home):
     def transcript(self, project, sid, *entries):
         path = self.main / "projects" / project / f"{sid}.jsonl"

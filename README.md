@@ -109,6 +109,15 @@ main_profile = "main"                # name of the ~/.claude profile
 claude_bin = "~/.local/bin/claude"   # the binary of the official installer
 md_roots = ["~"]                     # where `md` looks for CLAUDE.md files
 browser = ""                         # empty: google-chrome, then chromium
+memory_slice = ""                    # systemd user slice for every session, e.g. "claude.slice"
+```
+
+With `memory_slice`, each session starts through `systemd-run --user --scope --slice=…`: the sessions and everything they spawn share the slice's memory cap, so a pile of tests and builds slows them down instead of freezing the desktop. The slice is yours to define, e.g. `~/.config/systemd/user/claude.slice`:
+
+```ini
+[Slice]
+MemoryHigh=20G
+MemoryMax=22G
 ```
 
 State lives in `~/.local/state/claude-helper/` (current profile, relaunch markers, switch log).

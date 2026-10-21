@@ -56,6 +56,19 @@ def has_transcript(session_id):
     return any((config.main_dir() / "projects").glob(f"*/{session_id}.jsonl"))
 
 
+def claude_command(real, args):
+    """One session's command line. With `memory_slice` set, the session runs in that systemd
+    user slice: every session and all it spawns (tests, builds, installs) share its memory cap,
+    which the kernel enforces whatever the session runs."""
+    slice_name = config.setting("memory_slice")
+    if not slice_name:
+        return [str(real), *args]
+    if not shutil.which("systemd-run"):
+        die(f"memory_slice = {slice_name!r} needs systemd-run, missing here")
+    return ["systemd-run", "--user", "--scope", "--quiet", "--collect", f"--slice={slice_name}",
+            "--", str(real), *args]
+
+
 def run(name, args):
     """Sync, launch Claude, sync again — and start over on another profile when `switch`
     left a marker <state>/relaunch/<pid of this launcher>."""
@@ -78,7 +91,7 @@ def run(name, args):
             env.pop("CLAUDE_CONFIG_DIR", None)
         else:
             env["CLAUDE_CONFIG_DIR"] = str(path)
-        code = subprocess.call([str(real), *args], env=env)
+        code = subprocess.call(claude_command(real, args), env=env)
         profiles.sync(name, quiet=True)  # what the session changed goes up to the main profile
         if not marker.exists():
             break

@@ -1,0 +1,103 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["patchright"]
+# ///
+"""Browser side of `claude-helper artifact share`: run by artifacts.py, never imported.
+
+usage: artifact_driver.py <cdp port> invite <email> <id>…   (in the owner's window)
+       artifact_driver.py <cdp port> accept <email> <id>…   (in the invitee's window)
+
+Attaches to a Chrome already started on the window's own profile, prints one JSON
+line per artifact: {"id", "status": ok|already|failed, "title", "detail"}, then
+closes the browser. The claude.ai interface is read in French.
+"""
+import asyncio
+import json
+import sys
+
+from patchright.async_api import async_playwright
+
+BASE = "https://claude.ai/artifact/"
+
+
+def emit(slug, status, title="", detail=""):
+    print(json.dumps({"id": slug, "status": status, "title": title, "detail": detail}, ensure_ascii=False),
+          flush=True)
+
+
+async def signed_in_as(page):
+    await page.goto("https://claude.ai/"); await asyncio.sleep(4)
+    return await page.evaluate(
+        "async () => { const r = await fetch('/api/account'); return r.ok ? (await r.json()).email_address : null }")
+
+
+async def share_dialog(page):
+    try:  # a "what's new" bubble also has role=dialog and sits on top
+        await page.get_by_role("button", name="Compris").click(timeout=2000); await asyncio.sleep(1)
+    except Exception:
+        pass
+    await page.locator('button[aria-label^="Partager"]').first.click(timeout=15000); await asyncio.sleep(2)
+    return page.locator("[role=dialog]").filter(has_text="Personnes ayant accès").first
+
+
+async def invite(page, email, slug):
+    await page.goto(BASE + slug); await asyncio.sleep(6)
+    title = await page.title()
+    dialog = await share_dialog(page)
+    if email in await dialog.inner_text():
+        return "already", title
+    await dialog.get_by_placeholder("Inviter des personnes par e-mail").fill(email); await asyncio.sleep(1.5)
+    await page.locator("text=Inviter " + email).first.click(timeout=8000); await asyncio.sleep(2)
+    role = page.locator('button[role=combobox][aria-label$="Son accès"]')
+    if not (await role.get_attribute("aria-label", timeout=5000)).startswith("Éditeur"):
+        await role.click(); await asyncio.sleep(1)
+        await page.locator("[role=option]").filter(has_text="Éditeur").first.click(timeout=5000)
+        await asyncio.sleep(1)
+    await page.locator(f'button[aria-label="Envoyer une invitation à {email}"]').click(timeout=8000)
+    await asyncio.sleep(3)
+    await page.goto(BASE + slug); await asyncio.sleep(5)
+    dialog = await share_dialog(page)
+    return ("ok" if email in await dialog.inner_text() else "failed"), title
+
+
+async def accept(page, slug):
+    await page.goto(BASE + slug); await asyncio.sleep(7)
+    button = page.get_by_text("Voir l’invitation")
+    if not await button.count():
+        title = await page.title()
+        return ("failed" if title.startswith("Connexion") else "already"), title
+    await button.first.click(timeout=8000); await asyncio.sleep(5)
+    await page.get_by_text("Accepter et ouvrir").first.click(timeout=8000); await asyncio.sleep(8)
+    await page.goto(BASE + slug); await asyncio.sleep(7)
+    return ("failed" if await page.get_by_text("Voir l’invitation").count() else "ok"), await page.title()
+
+
+async def main(port, action, email, slugs):
+    async with async_playwright() as pw:
+        b = await pw.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
+        page = b.contexts[0].pages[0] if b.contexts[0].pages else await b.contexts[0].new_page()
+        try:
+            me = await signed_in_as(page)
+            expected_ok = (me == email) if action == "accept" else bool(me)
+            if not expected_ok:
+                why = f"window signed in as {me or 'nobody'}" + (f", {email} expected" if action == "accept" else "")
+                for slug in slugs:
+                    emit(slug, "failed", detail=why)
+                return
+            for slug in slugs:
+                try:
+                    status, title = await (invite(page, email, slug) if action == "invite" else accept(page, slug))
+                    emit(slug, status, title)
+                except Exception as error:
+                    emit(slug, "failed", detail=f"{action}: {str(error).splitlines()[0][:150]}")
+        finally:
+            cdp = await b.new_browser_cdp_session()
+            await cdp.send("Browser.close")
+
+
+if __name__ == "__main__":
+    port, action, email, *slugs = sys.argv[1:]
+    if action not in ("invite", "accept"):
+        raise SystemExit(f"unknown action: {action}")
+    asyncio.run(main(port, action, email, slugs))

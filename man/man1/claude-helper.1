@@ -126,6 +126,29 @@ windows already created
 .TP
 \fB\-\-dry\-run\fR, \fB\-n\fR
 print the command, open nothing
+.SS artifact
+share the artifacts of secondary accounts with the master one
+.PP
+\fBclaude\-helper artifact share [\-\-profile PROFILE] [ids ...]\fR
+.RS
+invite artifact_share_to and accept from its window; no id: retry failures
+.TP
+\fIids\fR
+artifact links or ids
+.TP
+\fB\-\-profile\fR, \fB\-p\fR \fIPROFILE\fR
+the owner's profile; default: the one of this process
+.RE
+.PP
+\fBclaude\-helper artifact list\fR
+.RS
+artifacts shared so far, and the failures
+.RE
+.PP
+\fBclaude\-helper artifact hook\fR
+.RS
+PostToolUse hook: after a publish, share in the background
+.RE
 .SH PROFILES
 A profile is a CLAUDE_CONFIG_DIR. The main profile is ~/.claude itself; every other profile
 is ~/.claude\-<name>, with its own login, token and account, and everything else (CLAUDE.md,

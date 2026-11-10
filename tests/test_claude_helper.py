@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from claude_helper import browser, config, launch, manpage, md, profiles, sessions  # noqa: E402
+from claude_helper import artifacts, browser, config, launch, manpage, md, profiles, sessions  # noqa: E402
 
 
 class Home(unittest.TestCase):
@@ -243,6 +243,58 @@ class Browser(Home):
             with self.assertRaises(SystemExit), mock.patch("sys.stderr", io.StringIO()):
                 browser.checked([bad])
 
+
+
+class Artifacts(Home):
+    def event(self, tool, given, answer):
+        return {"tool_name": tool, "tool_input": given, "tool_response": answer}
+
+    def test_publish_gives_the_first_link_only(self):
+        e = self.event("Artifact", {"file_path": "/x.html"},
+                       "Published https://claude.ai/artifact/AAAAAAAAAAAAAAAAAAAAAA — design system "
+                       "https://claude.ai/artifact/BBBBBBBBBBBBBBBBBBBBBB")
+        self.assertEqual(artifacts.published_id(e), "AAAAAAAAAAAAAAAAAAAAAA")
+
+    def test_reads_lists_and_assets_are_ignored(self):
+        link = "https://claude.ai/artifact/AAAAAAAAAAAAAAAAAAAAAA"
+        for given in ({"action": "read", "url": link}, {"action": "list"}, {"asset": True, "url": link}):
+            self.assertIsNone(artifacts.published_id(self.event("Artifact", given, link)))
+        self.assertIsNone(artifacts.published_id(self.event("Bash", {}, link)))
+
+    def test_docs_creation_counts_not_an_edit(self):
+        link = "https://claude.ai/artifact/CCCCCCCCCCCCCCCCCCCCCC"
+        tool = "mcp__claude_ai_Claude_Docs__batch"
+        made = self.event(tool, {"container": {"kind": "project", "create": {"name": "x"}}}, [{"text": link}])
+        edit = self.event(tool, {"container": {"kind": "project", "id": "x"}}, [{"text": link}])
+        self.assertEqual(artifacts.published_id(made), "CCCCCCCCCCCCCCCCCCCCCC")
+        self.assertIsNone(artifacts.published_id(edit))
+
+    def hook(self, profile, event):
+        with mock.patch.dict(os.environ, {"CLAUDE_PROFILE": profile}), \
+                mock.patch.object(artifacts, "background") as bg:
+            self.assertEqual(artifacts.hook(io.StringIO(json.dumps(event))), 0)
+        return bg
+
+    def test_hook_starts_only_for_the_listed_profiles_and_new_ids(self):
+        (self.home / ".config/claude-helper").mkdir(parents=True)
+        (self.home / ".config/claude-helper/config.toml").write_text('artifact_share_from = ["team"]\n')
+        e = self.event("Artifact", {}, "https://claude.ai/artifact/AAAAAAAAAAAAAAAAAAAAAA")
+        self.hook("team", e).assert_called_once_with(
+            ["artifact", "share", "--profile", "team", "AAAAAAAAAAAAAAAAAAAAAA"])
+        self.hook("main", e).assert_not_called()
+        artifacts.save_state({"AAAAAAAAAAAAAAAAAAAAAA": {"status": "done", "profile": "team", "at": ""}})
+        self.hook("team", e).assert_not_called()
+
+    def test_hook_never_fails_the_tool_call(self):
+        self.assertEqual(artifacts.hook(io.StringIO("not json")), 0)
+        self.assertIn("hook error", artifacts.log_file().read_text())
+
+    def test_artifact_id_accepts_links_and_ids(self):
+        self.assertEqual(artifacts.artifact_id("https://claude.ai/artifact/AAAAAAAAAAAAAAAAAAAAAA#x"),
+                         "AAAAAAAAAAAAAAAAAAAAAA")
+        self.assertEqual(artifacts.artifact_id("AAAAAAAAAAAAAAAAAAAAAA"), "AAAAAAAAAAAAAAAAAAAAAA")
+        with self.assertRaises(SystemExit):
+            artifacts.artifact_id("nope")
 
 if __name__ == "__main__":
     unittest.main()

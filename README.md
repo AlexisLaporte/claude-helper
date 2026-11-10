@@ -96,6 +96,32 @@ claude-helper browser --list
 
 One Chrome/Chromium window per account, each with its own cookies (`--user-data-dir` under `~/.local/share/claude-helper/browser/`). `profile run` exports `claude-browser` as `$BROWSER`, so the authentication URL of an MCP server opens by itself in the right account.
 
+## Artifacts
+
+An artifact belongs to the account whose session published it, and only that account's gallery lists it. To find every page from one master account, the artifacts of the secondary profiles are shared with it, automatically:
+
+```toml
+# ~/.config/claude-helper/config.toml
+artifact_share_to = "me@example.com"      # the master account
+artifact_share_from = ["team", "team-2"]  # profiles whose artifacts are shared
+artifact_accept_profile = "main"          # a profile whose browser window is signed in as the master
+```
+
+```json
+// settings.json, shared by every profile
+"PostToolUse": [{"matcher": "Artifact|mcp__claude_ai_Claude_Docs__batch",
+                 "hooks": [{"type": "command", "command": "/path/to/claude-helper artifact hook", "timeout": 15}]}]
+```
+
+After an `Artifact` publish or a Claude Docs creation on one of those profiles, the hook starts `artifact share` in the background (`systemd-run --user`). Neither Claude Code nor the artifact API can share, only the claude.ai page can, so it drives the browser windows of `browser`: the owner's window invites the master as editor, then the master's window accepts the invitation (an invitation nobody accepts expires after 30 days, and no e-mail announces it).
+
+- `claude-helper artifact share <link or id>… [-p profile]`: the same by hand; without ids, retry the failures.
+- `claude-helper artifact list`: what was shared, and what failed with its reason.
+- State: `~/.local/state/claude-helper/artifacts.json`; log: `artifacts.log` next to it.
+- A window that is already open cannot be driven: the share fails, says so, and `artifact share` retries once it is closed.
+- Chrome is the system binary on the window's own profile, reached over CDP, with a Patchright driver run by `uv run --script` (the only dependency, kept out of the package). Never let Playwright or Patchright launch the browser on that profile: their default switches cannot decrypt its cookies, and the window ends up signed out.
+- The driver reads the claude.ai interface in French.
+
 ## Codex bridge
 
 `codex/skills/claude-bridge` is a [Codex](https://github.com/openai/codex) skill: it talks to the open Claude Code sessions through their native socket and keeps a persistent inbox for their answers. `install.sh` links it into `~/.codex/skills/` when Codex is installed. See its [SKILL.md](codex/skills/claude-bridge/SKILL.md).
@@ -110,6 +136,9 @@ claude_bin = "~/.local/bin/claude"   # the binary of the official installer
 md_roots = ["~"]                     # where `md` looks for CLAUDE.md files
 browser = ""                         # empty: google-chrome, then chromium
 memory_slice = ""                    # systemd user slice for every session, e.g. "claude.slice"
+artifact_share_to = ""               # master account the artifacts are shared with (see Artifacts)
+artifact_share_from = []             # profiles whose artifacts are shared
+artifact_accept_profile = ""         # profile whose window is signed in as the master
 ```
 
 With `memory_slice`, each session starts through `systemd-run --user --scope --slice=…`: the sessions and everything they spawn share the slice's memory cap, so a pile of tests and builds slows them down instead of freezing the desktop. The slice is yours to define, e.g. `~/.config/systemd/user/claude.slice`:

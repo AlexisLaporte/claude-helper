@@ -11,6 +11,11 @@ Settings live in $XDG_CONFIG_HOME/claude-helper/config.toml, all optional:
     browser = ""                           # empty: google-chrome, then chromium
     memory_slice = ""                      # systemd user slice every session runs in (e.g.
                                            # "claude.slice"): one memory cap for all of them
+    artifact_share_to = ""                 # the master account: every artifact of the
+                                           # profiles below is shared with it (artifacts.py)
+    artifact_share_from = []               # profiles whose artifacts are shared, e.g. ["team"]
+    artifact_accept_profile = ""           # a profile whose browser window is signed in
+                                           # as artifact_share_to: it accepts the invitations
 """
 import os
 import tomllib
@@ -23,6 +28,9 @@ DEFAULTS = {
     "md_roots": ["~"],
     "browser": "",
     "memory_slice": "",
+    "artifact_share_to": "",
+    "artifact_share_from": [],
+    "artifact_accept_profile": "",
 }
 
 REPO = Path(__file__).resolve().parent.parent

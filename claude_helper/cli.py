@@ -9,7 +9,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import browser, launch, md, profiles, sessions, usage
+from . import artifacts, browser, launch, md, profiles, sessions, usage
 
 
 def parser():
@@ -59,6 +59,14 @@ def parser():
     s.add_argument("--profile", "-p", help="default: the profile of this process, else the current one")
     s.add_argument("--list", action="store_true", help="windows already created")
     s.add_argument("--dry-run", "-n", action="store_true", help="print the command, open nothing")
+
+    art = sub.add_parser("artifact", help="share the artifacts of secondary accounts with the master one")
+    asub = art.add_subparsers(dest="action", required=True, metavar="action")
+    s = asub.add_parser("share", help="invite artifact_share_to and accept from its window; no id: retry failures")
+    s.add_argument("ids", nargs="*", help="artifact links or ids")
+    s.add_argument("--profile", "-p", help="the owner's profile; default: the one of this process")
+    asub.add_parser("list", help="artifacts shared so far, and the failures")
+    asub.add_parser("hook", help="PostToolUse hook: after a publish, share in the background")
     return p
 
 
@@ -111,6 +119,14 @@ def dispatch(args):
             browser.listing()
         else:
             browser.open_urls(a.urls, a.profile, a.dry_run)
+    elif a.command == "artifact":
+        match a.action:
+            case "share":
+                return artifacts.share(a.ids, a.profile)
+            case "list":
+                artifacts.listing()
+            case "hook":
+                return artifacts.hook()
     return 0
 
 

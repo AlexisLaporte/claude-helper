@@ -136,6 +136,7 @@ claude_bin = "~/.local/bin/claude"   # the binary of the official installer
 md_roots = ["~"]                     # where `md` looks for CLAUDE.md files
 browser = ""                         # empty: google-chrome, then chromium
 memory_slice = ""                    # systemd user slice for every session, e.g. "claude.slice"
+session_env = {}                     # variables every session gets, recall included ("~" expanded)
 artifact_share_to = ""               # master account the artifacts are shared with (see Artifacts)
 artifact_share_from = []             # profiles whose artifacts are shared
 artifact_accept_profile = ""         # profile whose window is signed in as the master

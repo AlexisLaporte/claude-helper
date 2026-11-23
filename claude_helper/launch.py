@@ -69,6 +69,14 @@ def claude_command(real, args):
             "--", str(real), *args]
 
 
+def session_env():
+    """The `session_env` table: variables every session gets, `~` expanded in each value."""
+    table = config.setting("session_env")
+    if not isinstance(table, dict) or not all(isinstance(v, str) for v in table.values()):
+        die(f"session_env must be a table of strings, not {table!r}")
+    return {key: os.path.expanduser(value) for key, value in table.items()}
+
+
 def run(name, args):
     """Sync, launch Claude, sync again — and start over on another profile when `switch`
     left a marker <state>/relaunch/<pid of this launcher>."""
@@ -86,6 +94,7 @@ def run(name, args):
         for cwd in {os.getcwd(), os.environ.get("PWD") or os.getcwd()}:
             profiles.propagate_trust(path, cwd)
         env = dict(os.environ, CLAUDE_PROFILE=name, BROWSER=str(config.ENTRY.parent / "claude-browser"))
+        env.update(session_env())
         env[LAUNCHER_VAR] = str(os.getpid())
         if name == profiles.main_name():
             env.pop("CLAUDE_CONFIG_DIR", None)

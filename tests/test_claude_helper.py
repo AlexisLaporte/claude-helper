@@ -180,6 +180,14 @@ marker="$HOME/.local/state/claude-helper/relaunch/$CLAUDE_HELPER_LAUNCHER_PID"
                 self.assertRaises(SystemExit):
             launch.claude_command(real, ["-c"])
 
+    def test_session_env_is_set_for_every_session(self):
+        self.assertEqual(launch.session_env(), {})
+        self.configure('[session_env]\nFICHE_ROLE_DIR = "~/roles"\n')
+        self.assertEqual(launch.session_env(), {"FICHE_ROLE_DIR": os.path.expanduser("~/roles")})
+        self.configure('session_env = { N = 3 }\n')
+        with self.assertRaises(SystemExit):
+            launch.session_env()
+
 class Sessions(Home):
     def transcript(self, project, sid, *entries):
         path = self.main / "projects" / project / f"{sid}.jsonl"

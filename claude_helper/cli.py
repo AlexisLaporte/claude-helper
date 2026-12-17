@@ -9,7 +9,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import artifacts, browser, launch, md, profiles, sessions, usage
+from . import artifacts, browser, launch, profiles, sessions, usage
 
 
 def parser():
@@ -49,10 +49,6 @@ def parser():
     s.add_argument("question")
     s.add_argument("--write", action="store_true",
                    help="move the real conversation forward instead of a fork")
-
-    s = sub.add_parser("md", help="browse the CLAUDE.md files, or show what a directory loads")
-    s.add_argument("directory", nargs="?", help="show the cascade a session opened there loads")
-    s.add_argument("--junk", action="store_true", help="frozen copies and broken links")
 
     s = sub.add_parser("browser", help="open URLs in the browser window of a profile's account")
     s.add_argument("urls", nargs="*")
@@ -107,13 +103,6 @@ def dispatch(args):
             sessions.latest(a.n, a.here)
     elif a.command == "recall":
         return sessions.recall(a.target, a.question, a.write)
-    elif a.command == "md":
-        if a.junk:
-            md.junk()
-        elif a.directory:
-            md.cascade(a.directory)
-        else:
-            md.browse()
     elif a.command == "browser":
         if a.list:
             browser.listing()

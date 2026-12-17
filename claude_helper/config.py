@@ -7,7 +7,6 @@ Settings live in $XDG_CONFIG_HOME/claude-helper/config.toml, all optional:
 
     main_profile = "main"                  # name of the ~/.claude profile
     claude_bin = "~/.local/bin/claude"     # the binary the official installer manages
-    md_roots = ["~"]                       # where `md` looks for CLAUDE.md files
     browser = ""                           # empty: google-chrome, then chromium
     memory_slice = ""                      # systemd user slice every session runs in (e.g.
                                            # "claude.slice"): one memory cap for all of them
@@ -28,7 +27,6 @@ from pathlib import Path
 DEFAULTS = {
     "main_profile": "main",
     "claude_bin": "~/.local/bin/claude",
-    "md_roots": ["~"],
     "browser": "",
     "memory_slice": "",
     "session_env": {},
@@ -86,5 +84,3 @@ def claude_bin():
     return Path(setting("claude_bin")).expanduser()
 
 
-def md_roots():
-    return [Path(r).expanduser() for r in setting("md_roots")]

@@ -7,7 +7,6 @@ claude                         Claude Code on the current profile
 claude-helper profile …        accounts: list, use, switch, init, doctor
 claude-helper sessions …       find past conversations
 claude-helper recall …         wake a past session up and ask it something
-claude-helper md …             browse CLAUDE.md files, see what a directory loads
 claude-helper browser …        one browser window per account
 ```
 
@@ -78,13 +77,7 @@ Each entry prints its resume command. Names are read from the transcripts themse
 
 ## CLAUDE.md files
 
-```bash
-claude-helper md               # list on the left, preview on the right; Enter opens the desktop editor
-claude-helper md ~/src/app     # what a session opened there loads, and what it costs in tokens
-claude-helper md --junk        # frozen copies (worktrees, caches) and broken links
-```
-
-Files that apply to the current directory come first, in load order, marked `●`; the rest follow from heaviest to lightest. The preview reloads when the editor saves. Enter uses `xdg-open`: set the markdown association of your choice (`xdg-mime default <app>.desktop text/markdown`).
+What a session actually loads (CLAUDE.md cascade, imports, memory) is shown by the `session` mod: `/role` ▸ consignes injectées, each file readable in full and editable.
 
 ## Browser
 
@@ -133,7 +126,6 @@ After an `Artifact` publish or a Claude Docs creation on one of those profiles, 
 ```toml
 main_profile = "main"                # name of the ~/.claude profile
 claude_bin = "~/.local/bin/claude"   # the binary of the official installer
-md_roots = ["~"]                     # where `md` looks for CLAUDE.md files
 browser = ""                         # empty: google-chrome, then chromium
 memory_slice = ""                    # systemd user slice for every session, e.g. "claude.slice"
 session_env = {}                     # variables every session gets, recall included ("~" expanded)

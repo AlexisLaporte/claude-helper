@@ -103,16 +103,6 @@ session name (/rename) or id
 .TP
 \fB\-\-write\fR
 move the real conversation forward instead of a fork
-.SS md
-browse the CLAUDE.md files, or show what a directory loads
-.PP
-\fBclaude\-helper md [\-\-junk] [directory]\fR
-.TP
-\fIdirectory\fR
-show the cascade a session opened there loads
-.TP
-\fB\-\-junk\fR
-frozen copies and broken links
 .SS browser
 open URLs in the browser window of a profile's account
 .PP
@@ -162,7 +152,7 @@ stops every open session once idle and resumes it with \-\-resume on the new pro
 .SH FILES
 .TP
 .I ~/.config/claude\-helper/config.toml
-settings, every key optional: main_profile, claude_bin, md_roots, browser.
+settings, every key optional: main_profile, claude_bin, browser.
 .TP
 .I ~/.local/state/claude\-helper/
 current profile, relaunch markers, switch.log (resume commands of the sessions that could

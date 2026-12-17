@@ -41,7 +41,7 @@ stops every open session once idle and resumes it with \\-\\-resume on the new p
 FILES = """\
 .TP
 .I ~/.config/claude\\-helper/config.toml
-settings, every key optional: main_profile, claude_bin, md_roots, browser.
+settings, every key optional: main_profile, claude_bin, browser.
 .TP
 .I ~/.local/state/claude\\-helper/
 current profile, relaunch markers, switch.log (resume commands of the sessions that could

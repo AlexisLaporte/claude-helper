@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from claude_helper import artifacts, browser, config, launch, manpage, md, profiles, sessions  # noqa: E402
+from claude_helper import artifacts, browser, config, launch, manpage, profiles, sessions  # noqa: E402
 
 
 class Home(unittest.TestCase):
@@ -222,26 +222,6 @@ class Sessions(Home):
 
     def test_project_folder_name(self):
         self.assertEqual(sessions.project_of("/home/a/.claude").name, "-home-a--claude")
-
-
-class Md(Home):
-    def test_cascade_order(self):
-        work = self.home / "w" / "repo"
-        (work / ".claude").mkdir(parents=True)
-        (self.home / "w" / "CLAUDE.md").write_text("parent")
-        (work / ".claude" / "CLAUDE.md").write_text("repo")
-        (work / "CLAUDE.local.md").write_text("local")
-        self.assertEqual(md.cascade_of(work), [
-            (self.main / "CLAUDE.md").resolve(), (self.home / "w" / "CLAUDE.md").resolve(),
-            (work / ".claude" / "CLAUDE.md").resolve(), (work / "CLAUDE.local.md").resolve()])
-
-    def test_roots_come_from_config(self):
-        self.configure(f'md_roots = ["{self.home / "w"}"]\n')
-        (self.home / "w" / "a").mkdir(parents=True)
-        (self.home / "w" / "a" / "CLAUDE.md").write_text("x")
-        (self.home / "outside").mkdir()
-        (self.home / "outside" / "CLAUDE.md").write_text("y")
-        self.assertEqual(md.all_files(), [(self.home / "w" / "a" / "CLAUDE.md").resolve()])
 
 
 class Browser(Home):

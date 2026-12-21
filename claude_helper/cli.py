@@ -36,6 +36,7 @@ def parser():
     s.add_argument("sessions", nargs="*", metavar="session", help="session id, its first characters, or pid")
     s.add_argument("--all", action="store_true", help="every open session")
     s.add_argument("--force", action="store_true", help="do not wait for a session to be idle")
+    s.add_argument("--to", metavar="PROFILE", help="relaunch on this profile instead (the current profile is unchanged)")
     s = psub.add_parser("init", help="create ~/.claude-<name> and link it to the main profile")
     s.add_argument("name")
     s = psub.add_parser("sync", help="lay the links again, reconcile the MCP servers")
@@ -82,7 +83,7 @@ def dispatch(args):
     if args[:2] == ["profile", "_switch-worker"]:
         return launch.switch_worker(args[2], args[3] == "1")
     if args[:2] == ["profile", "_restart-worker"]:
-        return launch.restart_worker(args[2] == "1", args[3:])
+        return launch.restart_worker(args[2] == "1", None if args[3] == "-" else args[3], args[4:])
 
     a = parser().parse_args(args)
     if a.command == "profile":
@@ -100,7 +101,7 @@ def dispatch(args):
             case "restart":
                 if bool(a.sessions) == a.all:
                     raise SystemExit("claude-helper profile restart: give sessions, or --all")
-                return launch.restart(a.sessions, a.all, a.force)
+                return launch.restart(a.sessions, a.all, a.force, a.to)
             case "init":
                 profiles.init(a.name)
             case "sync":

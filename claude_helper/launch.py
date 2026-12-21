@@ -205,10 +205,13 @@ RESTART_UNKNOWN = 3   # no open session matches, or the prefix is ambiguous
 RESTART_MANUAL = 4    # open, but neither a launcher nor a kitty window can relaunch it
 
 
-def restart(targets, every=False, force=False):
-    """Relaunch open sessions on their own profile, with --resume, each one as soon as it is idle
-    (a session asking for its own restart is busy until its turn ends). Returns at once, 0 once
-    the restart is scheduled: the waiting happens in a detached worker."""
+def restart(targets, every=False, force=False, to=None):
+    """Relaunch open sessions on their own profile, or on `to`, with --resume, each one as soon as
+    it is idle (a session asking for its own restart is busy until its turn ends). Returns at once,
+    0 once the restart is scheduled: the waiting happens in a detached worker. The current profile
+    is left as it is: `to` moves these sessions only."""
+    if to:
+        profiles.require(to)
     sessions = live_sessions()
     if every:
         todo = sessions
@@ -230,11 +233,11 @@ def restart(targets, every=False, force=False):
     if not todo:
         grey("no open session to restart")
         return RESTART_UNKNOWN
-    print(f"{len(todo)} session(s) to restart on their profile"
+    print(f"{len(todo)} session(s) to restart on " + (to or "their profile")
           + (f", {len(manual)} left running (no launcher, no kitty window)" if manual else "")
           + (". --force: without waiting." if force else ", each one as soon as it is idle."))
     grey(f"log: {switch_log()}")
-    detach(["profile", "_restart-worker", str(int(force)), *(s["sessionId"] for s in todo)])
+    detach(["profile", "_restart-worker", str(int(force)), to or "-", *(s["sessionId"] for s in todo)])
     return 0
 
 
@@ -322,9 +325,9 @@ def switch_worker(target, force):
     notify(f"Claude → {target}", f"{done} session(s) relaunched")
 
 
-def restart_worker(force, session_ids):
-    log(f"=== restart {' '.join(sid[:8] for sid in session_ids)} (force={int(force)})")
-    done = relaunch_when_idle({s["pid"]: (s, s["profile"]) for s in live_sessions()
+def restart_worker(force, to, session_ids):
+    log(f"=== restart {' '.join(sid[:8] for sid in session_ids)} on {to or 'their profile'} (force={int(force)})")
+    done = relaunch_when_idle({s["pid"]: (s, to or s["profile"]) for s in live_sessions()
                                if s.get("sessionId") in session_ids}, force)
     log(f"=== done: {done} session(s) restarted")
     notify("Claude", f"{done} session(s) restarted")

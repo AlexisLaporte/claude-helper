@@ -205,7 +205,7 @@ class Restart(Home):
 
     def test_by_prefix_or_pid_each_on_its_profile(self):
         self.assertEqual(self.restart("aaaa2", "103"), 0)
-        launch.detach.assert_called_once_with(["profile", "_restart-worker", "0", "aaaa2222-y", "bbbb3333-z"])
+        launch.detach.assert_called_once_with(["profile", "_restart-worker", "0", "-", "aaaa2222-y", "bbbb3333-z"])
 
     def test_unknown_or_ambiguous(self):
         self.assertEqual(self.restart("cccc"), launch.RESTART_UNKNOWN)
@@ -218,14 +218,24 @@ class Restart(Home):
 
     def test_all_skips_what_cannot_be_relaunched(self):
         self.assertEqual(self.restart(manual=(101,), every=True, force=True), 0)
-        launch.detach.assert_called_once_with(["profile", "_restart-worker", "1", "aaaa2222-y", "bbbb3333-z"])
+        launch.detach.assert_called_once_with(["profile", "_restart-worker", "1", "-", "aaaa2222-y", "bbbb3333-z"])
+
+    def test_to_another_profile_which_must_exist(self):
+        with self.assertRaises(SystemExit):
+            self.restart("bbbb", every=False, force=False, to="nope")
+        self.quiet(profiles.init, "team")
+        self.assertEqual(self.restart("bbbb", every=False, force=False, to="team"), 0)
+        launch.detach.assert_called_once_with(["profile", "_restart-worker", "0", "team", "bbbb3333-z"])
 
     def test_worker_relaunches_on_the_own_profile(self):
         with mock.patch.object(launch, "relaunch_when_idle", return_value=2) as when_idle, \
                 mock.patch.object(launch, "notify"):
-            self.quiet(launch.restart_worker, False, ["aaaa2222-y", "bbbb3333-z"])
-        targets = {pid: target for pid, (_, target) in when_idle.call_args.args[0].items()}
-        self.assertEqual(targets, {102: "work", 103: "main"})
+            self.quiet(launch.restart_worker, False, None, ["aaaa2222-y", "bbbb3333-z"])
+            targets = {pid: target for pid, (_, target) in when_idle.call_args.args[0].items()}
+            self.assertEqual(targets, {102: "work", 103: "main"})
+            self.quiet(launch.restart_worker, False, "team", ["aaaa2222-y"])
+            targets = {pid: target for pid, (_, target) in when_idle.call_args.args[0].items()}
+            self.assertEqual(targets, {102: "team"})
 
 
 class Sessions(Home):

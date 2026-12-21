@@ -55,7 +55,7 @@ do not wait for a session to be idle
 open sessions: pid, profile, status, how they can be relaunched
 .RE
 .PP
-\fBclaude\-helper profile restart [\-\-all] [\-\-force] [session ...]\fR
+\fBclaude\-helper profile restart [\-\-all] [\-\-force] [\-\-to PROFILE] [session ...]\fR
 .RS
 relaunch open sessions on their own profile (\-\-resume), each once idle
 .TP
@@ -67,6 +67,9 @@ every open session
 .TP
 \fB\-\-force\fR
 do not wait for a session to be idle
+.TP
+\fB\-\-to\fR \fIPROFILE\fR
+relaunch on this profile instead (the current profile is unchanged)
 .RE
 .PP
 \fBclaude\-helper profile init name\fR

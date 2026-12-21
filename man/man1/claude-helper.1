@@ -55,6 +55,20 @@ do not wait for a session to be idle
 open sessions: pid, profile, status, how they can be relaunched
 .RE
 .PP
+\fBclaude\-helper profile restart [\-\-all] [\-\-force] [session ...]\fR
+.RS
+relaunch open sessions on their own profile (\-\-resume), each once idle
+.TP
+\fIsession\fR
+session id, its first characters, or pid
+.TP
+\fB\-\-all\fR
+every open session
+.TP
+\fB\-\-force\fR
+do not wait for a session to be idle
+.RE
+.PP
 \fBclaude\-helper profile init name\fR
 .RS
 create ~/.claude\-<name> and link it to the main profile
@@ -162,7 +176,7 @@ not be relaunched).
 one browser profile per account.
 .TP
 .I <config>/sessions/<pid>.json
-Claude Code's own registry of open sessions, read by switch and live.
+Claude Code's own registry of open sessions, read by switch, restart and live.
 .SH ENVIRONMENT
 .TP
 .B CLAUDE_PROFILE

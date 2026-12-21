@@ -1,4 +1,5 @@
-"""Launching Claude on a profile, and switching every open session to another one.
+"""Launching Claude on a profile, switching every open session to another one, and
+restarting a session on its own profile (to load a new MCP server, say).
 
 A `/login` inside a session is not enough to change account: the claude.ai MCP
 servers stay bound to the account the process started with. Switching therefore
@@ -185,10 +186,56 @@ def switch(name, force=False):
           + (" (--force: without waiting)." if force else "."))
     grey(f"log: {switch_log()}")
     config.state_dir().mkdir(parents=True, exist_ok=True)
-    # Detached: the session that gave the order is relaunched too.
+    detach(["profile", "_switch-worker", name, str(int(force))])
+
+
+def detach(args):
+    """Run claude-helper <args> detached, logging to the switch log: the session that gave the
+    order can be relaunched too."""
+    config.state_dir().mkdir(parents=True, exist_ok=True)
     with switch_log().open("a") as log:
-        subprocess.Popen([str(config.ENTRY), "profile", "_switch-worker", name, str(int(force))],
+        subprocess.Popen([str(config.ENTRY), *args],
                          stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+
+
+# --- restart -------------------------------------------------------------------
+
+# Exit codes of `restart`, relied upon by the collab mod's /redemarrer.
+RESTART_UNKNOWN = 3   # no open session matches, or the prefix is ambiguous
+RESTART_MANUAL = 4    # open, but neither a launcher nor a kitty window can relaunch it
+
+
+def restart(targets, every=False, force=False):
+    """Relaunch open sessions on their own profile, with --resume, each one as soon as it is idle
+    (a session asking for its own restart is busy until its turn ends). Returns at once, 0 once
+    the restart is scheduled: the waiting happens in a detached worker."""
+    sessions = live_sessions()
+    if every:
+        todo = sessions
+    else:
+        todo = []
+        for target in targets:
+            found = [s for s in sessions if s.get("sessionId", "").startswith(target) or str(s["pid"]) == target]
+            if len(found) != 1:
+                print(f"{target}: " + ("no open session" if not found else
+                                       f"ambiguous ({' '.join(s['sessionId'][:8] for s in found)})"))
+                return RESTART_UNKNOWN
+            todo += found
+    manual = [s for s in todo if launched_by(s["pid"]) == "manual"]
+    if manual and not every:
+        for s in manual:
+            print(f"{s['sessionId'][:8]}: neither launcher nor kitty window, cannot be relaunched")
+        return RESTART_MANUAL
+    todo = [s for s in todo if s not in manual]
+    if not todo:
+        grey("no open session to restart")
+        return RESTART_UNKNOWN
+    print(f"{len(todo)} session(s) to restart on their profile"
+          + (f", {len(manual)} left running (no launcher, no kitty window)" if manual else "")
+          + (". --force: without waiting." if force else ", each one as soon as it is idle."))
+    grey(f"log: {switch_log()}")
+    detach(["profile", "_restart-worker", str(int(force)), *(s["sessionId"] for s in todo)])
+    return 0
 
 
 def log(text):
@@ -269,13 +316,32 @@ def relaunch(session, target):
 
 
 def switch_worker(target, force):
+    log(f"=== switch to {target} (force={int(force)})")
+    done = relaunch_when_idle({s["pid"]: (s, target) for s in live_sessions() if s["profile"] != target}, force)
+    log(f"=== done: {done} session(s) relaunched on {target}")
+    notify(f"Claude → {target}", f"{done} session(s) relaunched")
+
+
+def restart_worker(force, session_ids):
+    log(f"=== restart {' '.join(sid[:8] for sid in session_ids)} (force={int(force)})")
+    done = relaunch_when_idle({s["pid"]: (s, s["profile"]) for s in live_sessions()
+                               if s.get("sessionId") in session_ids}, force)
+    log(f"=== done: {done} session(s) restarted")
+    notify("Claude", f"{done} session(s) restarted")
+
+
+def notify(title, text):
+    if shutil.which("notify-send"):
+        subprocess.run(["notify-send", title, text])
+
+
+def relaunch_when_idle(waiting, force):
+    """Relaunch each {pid: (session, profile)} as soon as it is not busy; the number relaunched."""
     start = time.time()
     relaunch_dir().mkdir(parents=True, exist_ok=True)
-    log(f"=== switch to {target} (force={int(force)})")
-    waiting = {s["pid"]: s for s in live_sessions() if s["profile"] != target}
     done = 0
     while waiting:
-        for pid, session in list(waiting.items()):
+        for pid, (session, target) in list(waiting.items()):
             if not alive(pid):
                 log(f"  {pid} ended by itself")
                 del waiting[pid]
@@ -291,6 +357,4 @@ def switch_worker(target, force):
             log(f"  ✗ giving up after {SWITCH_TIMEOUT // 60} min, still busy: {' '.join(map(str, waiting))}")
             break
         time.sleep(3)
-    log(f"=== done: {done} session(s) relaunched on {target}")
-    if shutil.which("notify-send"):
-        subprocess.run(["notify-send", f"Claude → {target}", f"{done} session(s) relaunched"])
+    return done

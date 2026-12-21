@@ -51,7 +51,7 @@ not be relaunched).
 one browser profile per account.
 .TP
 .I <config>/sessions/<pid>.json
-Claude Code's own registry of open sessions, read by switch and live."""
+Claude Code's own registry of open sessions, read by switch, restart and live."""
 
 ENVIRONMENT = """\
 .TP

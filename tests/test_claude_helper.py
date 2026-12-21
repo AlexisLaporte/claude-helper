@@ -188,6 +188,46 @@ marker="$HOME/.local/state/claude-helper/relaunch/$CLAUDE_HELPER_LAUNCHER_PID"
         with self.assertRaises(SystemExit):
             launch.session_env()
 
+class Restart(Home):
+    def setUp(self):
+        super().setUp()
+        self.open = [{"pid": 101, "sessionId": "aaaa1111-x", "profile": "main"},
+                     {"pid": 102, "sessionId": "aaaa2222-y", "profile": "work"},
+                     {"pid": 103, "sessionId": "bbbb3333-z", "profile": "main"}]
+        for name, value in (("live_sessions", lambda: self.open), ("detach", mock.Mock())):
+            patcher = mock.patch.object(launch, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def restart(self, *args, manual=(), **kw):
+        with mock.patch.object(launch, "launched_by", lambda pid: "manual" if pid in manual else "launcher"):
+            return self.quiet(launch.restart, list(args), *kw.values())
+
+    def test_by_prefix_or_pid_each_on_its_profile(self):
+        self.assertEqual(self.restart("aaaa2", "103"), 0)
+        launch.detach.assert_called_once_with(["profile", "_restart-worker", "0", "aaaa2222-y", "bbbb3333-z"])
+
+    def test_unknown_or_ambiguous(self):
+        self.assertEqual(self.restart("cccc"), launch.RESTART_UNKNOWN)
+        self.assertEqual(self.restart("aaaa"), launch.RESTART_UNKNOWN)
+        launch.detach.assert_not_called()
+
+    def test_not_relaunchable(self):
+        self.assertEqual(self.restart("bbbb", manual=(103,)), launch.RESTART_MANUAL)
+        launch.detach.assert_not_called()
+
+    def test_all_skips_what_cannot_be_relaunched(self):
+        self.assertEqual(self.restart(manual=(101,), every=True, force=True), 0)
+        launch.detach.assert_called_once_with(["profile", "_restart-worker", "1", "aaaa2222-y", "bbbb3333-z"])
+
+    def test_worker_relaunches_on_the_own_profile(self):
+        with mock.patch.object(launch, "relaunch_when_idle", return_value=2) as when_idle, \
+                mock.patch.object(launch, "notify"):
+            self.quiet(launch.restart_worker, False, ["aaaa2222-y", "bbbb3333-z"])
+        targets = {pid: target for pid, (_, target) in when_idle.call_args.args[0].items()}
+        self.assertEqual(targets, {102: "work", 103: "main"})
+
+
 class Sessions(Home):
     def transcript(self, project, sid, *entries):
         path = self.main / "projects" / project / f"{sid}.jsonl"

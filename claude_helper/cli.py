@@ -29,6 +29,13 @@ def parser():
     s.add_argument("name")
     s.add_argument("--force", action="store_true", help="do not wait for a session to be idle")
     psub.add_parser("live", help="open sessions: pid, profile, status, how they can be relaunched")
+    s = psub.add_parser("restart", help="relaunch open sessions on their own profile (--resume), each once idle",
+                        description="Relaunch open sessions on their own profile, with --resume, each one as "
+                        "soon as it is idle; returns at once (detached), so a session can restart itself. "
+                        "Exit: 0 scheduled, 3 no such open session (or ambiguous), 4 not relaunchable.")
+    s.add_argument("sessions", nargs="*", metavar="session", help="session id, its first characters, or pid")
+    s.add_argument("--all", action="store_true", help="every open session")
+    s.add_argument("--force", action="store_true", help="do not wait for a session to be idle")
     s = psub.add_parser("init", help="create ~/.claude-<name> and link it to the main profile")
     s.add_argument("name")
     s = psub.add_parser("sync", help="lay the links again, reconcile the MCP servers")
@@ -74,6 +81,8 @@ def dispatch(args):
         return launch.run(args[2], args[3:])
     if args[:2] == ["profile", "_switch-worker"]:
         return launch.switch_worker(args[2], args[3] == "1")
+    if args[:2] == ["profile", "_restart-worker"]:
+        return launch.restart_worker(args[2] == "1", args[3:])
 
     a = parser().parse_args(args)
     if a.command == "profile":
@@ -88,6 +97,10 @@ def dispatch(args):
                 launch.switch(a.name, a.force)
             case "live":
                 launch.live()
+            case "restart":
+                if bool(a.sessions) == a.all:
+                    raise SystemExit("claude-helper profile restart: give sessions, or --all")
+                return launch.restart(a.sessions, a.all, a.force)
             case "init":
                 profiles.init(a.name)
             case "sync":

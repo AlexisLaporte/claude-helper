@@ -13,6 +13,8 @@ Settings live in $XDG_CONFIG_HOME/claude-helper/config.toml, all optional:
     session_env = {}                       # variables set for every session, recall included,
                                            # "~" expanded, e.g. { CLAUDE_CODE_PLUGIN_DIRS =
                                            # "~/mods/fiche-role" }
+    session_env_on = {}                    # the same, for one machine only, by short host name:
+                                           # { my-server = { CLAUDE_CODE_TMPDIR = "~/tmp" } }
     artifact_share_to = ""                 # the master account: every artifact of the
                                            # profiles below is shared with it (artifacts.py)
     artifact_share_from = []               # profiles whose artifacts are shared, e.g. ["team"]
@@ -30,6 +32,7 @@ DEFAULTS = {
     "browser": "",
     "memory_slice": "",
     "session_env": {},
+    "session_env_on": {},
     "artifact_share_to": "",
     "artifact_share_from": [],
     "artifact_accept_profile": "",

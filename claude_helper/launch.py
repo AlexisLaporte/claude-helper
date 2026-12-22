@@ -14,6 +14,7 @@ import os
 import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import time
 from pathlib import Path
@@ -71,11 +72,19 @@ def claude_command(real, args):
 
 
 def session_env():
-    """The `session_env` table: variables every session gets, `~` expanded in each value."""
-    table = config.setting("session_env")
-    if not isinstance(table, dict) or not all(isinstance(v, str) for v in table.values()):
-        die(f"session_env must be a table of strings, not {table!r}")
-    return {key: os.path.expanduser(value) for key, value in table.items()}
+    """Variables every session gets, `~` expanded in each value: the `session_env` table, then
+    this machine's own in `session_env_on` (by short host name), which wins."""
+    host = socket.gethostname().split(".")[0]
+    by_host = config.setting("session_env_on")
+    if not isinstance(by_host, dict):
+        die(f"session_env_on must be a table of tables, not {by_host!r}")
+    env = {}
+    for name, table in (("session_env", config.setting("session_env")),
+                        (f"session_env_on.{host}", by_host.get(host, {}))):
+        if not isinstance(table, dict) or not all(isinstance(v, str) for v in table.values()):
+            die(f"{name} must be a table of strings, not {table!r}")
+        env.update({key: os.path.expanduser(value) for key, value in table.items()})
+    return env
 
 
 def run(name, args):

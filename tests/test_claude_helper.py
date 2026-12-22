@@ -3,6 +3,7 @@ import io
 import json
 import os
 import signal
+import socket
 import sys
 import tempfile
 import unittest
@@ -184,6 +185,10 @@ marker="$HOME/.local/state/claude-helper/relaunch/$CLAUDE_HELPER_LAUNCHER_PID"
         self.assertEqual(launch.session_env(), {})
         self.configure('[session_env]\nFICHE_ROLE_DIR = "~/roles"\n')
         self.assertEqual(launch.session_env(), {"FICHE_ROLE_DIR": os.path.expanduser("~/roles")})
+        host = socket.gethostname().split(".")[0]
+        self.configure(f'[session_env]\nA = "1"\nB = "1"\n[session_env_on.{host}]\nB = "~/x"\n'
+                       '[session_env_on.another-machine]\nA = "3"\n')
+        self.assertEqual(launch.session_env(), {"A": "1", "B": os.path.expanduser("~/x")})
         self.configure('session_env = { N = 3 }\n')
         with self.assertRaises(SystemExit):
             launch.session_env()

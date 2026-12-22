@@ -130,11 +130,12 @@ claude_bin = "~/.local/bin/claude"   # the binary of the official installer
 browser = ""                         # empty: google-chrome, then chromium
 memory_slice = ""                    # systemd user slice for every session, e.g. "claude.slice"
 session_env = {}                     # variables every session gets, recall included ("~" expanded)
-session_env_on = {}                  # the same for one machine, by short host name: { my-server = { … } }
 artifact_share_to = ""               # master account the artifacts are shared with (see Artifacts)
 artifact_share_from = []             # profiles whose artifacts are shared
 artifact_accept_profile = ""         # profile whose window is signed in as the master
 ```
+
+When `config.toml` is shared between machines, `machine.toml` beside it holds what one machine changes: same keys, it wins, and its tables are merged into those of `config.toml`. An invalid file is an error at start; a launcher already open keeps the settings it had read and says so.
 
 With `memory_slice`, each session starts through `systemd-run --user --scope --slice=…`: the sessions and everything they spawn share the slice's memory cap, so a pile of tests and builds slows them down instead of freezing the desktop. The slice is yours to define, e.g. `~/.config/systemd/user/claude.slice`:
 

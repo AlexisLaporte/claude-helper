@@ -3,7 +3,6 @@ import io
 import json
 import os
 import signal
-import socket
 import sys
 import tempfile
 import unittest
@@ -60,6 +59,16 @@ class Names(Home):
         self.configure('main_profil = "pro"\n')
         with self.assertRaises(SystemExit):
             profiles.main_name()
+
+    def test_open_launcher_survives_an_invalid_file(self):
+        self.configure('main_profile = "pro"\n')
+        self.assertEqual(profiles.main_name(), "pro")
+        for text in ('main_profile = "x"\nfuture = 1\n', 'broken = \n'):
+            self.configure(text)
+            os.utime(config.config_file(), ns=(0, len(text)))
+            with mock.patch("sys.stderr", io.StringIO()) as err:
+                self.assertEqual(profiles.main_name(), "pro")
+            self.assertIn("kept", err.getvalue())
 
     def test_process_keeps_its_profile(self):
         self.quiet(profiles.init, "work")
@@ -185,10 +194,10 @@ marker="$HOME/.local/state/claude-helper/relaunch/$CLAUDE_HELPER_LAUNCHER_PID"
         self.assertEqual(launch.session_env(), {})
         self.configure('[session_env]\nFICHE_ROLE_DIR = "~/roles"\n')
         self.assertEqual(launch.session_env(), {"FICHE_ROLE_DIR": os.path.expanduser("~/roles")})
-        host = socket.gethostname().split(".")[0]
-        self.configure(f'[session_env]\nA = "1"\nB = "1"\n[session_env_on.{host}]\nB = "~/x"\n'
-                       '[session_env_on.another-machine]\nA = "3"\n')
+        self.configure('[session_env]\nA = "1"\nB = "1"\n')
+        config.machine_file().write_text('[session_env]\nB = "~/x"\n')
         self.assertEqual(launch.session_env(), {"A": "1", "B": os.path.expanduser("~/x")})
+        config.machine_file().unlink()
         self.configure('session_env = { N = 3 }\n')
         with self.assertRaises(SystemExit):
             launch.session_env()

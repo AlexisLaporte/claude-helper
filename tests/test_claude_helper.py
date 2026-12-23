@@ -155,7 +155,9 @@ class Launching(Home):
     def test_run_relaunches_on_the_marked_profile(self):
         self.quiet(profiles.init, "work")
         (self.main / "projects" / "p").mkdir()
-        (self.main / "projects" / "p" / "sid-1.jsonl").write_text("{}\n")
+        (self.main / "projects" / "p" / "sid-1.jsonl").write_text(
+            '{"type":"custom-title","customTitle":"old"}\n{}\n{"type":"custom-title","customTitle":"my \\"own\\" name"}\n')
+        (self.main / "settings.json").write_text('{"remoteControlAtStartup": true}')
         calls = self.home / "calls"
         fake = self.home / "fake-claude"
         # The first launch leaves the marker `switch` would write, the second one does not.
@@ -175,8 +177,18 @@ marker="$HOME/.local/state/claude-helper/relaunch/$CLAUDE_HELPER_LAUNCHER_PID"
         self.assertEqual(code, 0)
         self.assertEqual(calls.read_text().splitlines(), [
             "none main --model opus hello",
-            f"{self.home / '.claude-work'} work --model opus --resume sid-1",
+            f"""{self.home / '.claude-work'} work --model opus --resume sid-1 --remote-control=my "own" name""",
         ])
+
+    def test_remote_control_name_only_when_it_applies(self):
+        transcript = self.main / "projects" / "p" / "sid-2.jsonl"
+        transcript.parent.mkdir()
+        transcript.write_text('{"type":"custom-title","customTitle":"x"}\n')
+        self.assertEqual(launch.remote_control_name("sid-2"), [], "Remote Control is not on")
+        (self.main / "settings.json").write_text('{"remoteControlAtStartup": true}')
+        self.assertEqual(launch.remote_control_name("sid-2"), ["--remote-control=x"])
+        transcript.write_text("{}\n")
+        self.assertEqual(launch.remote_control_name("sid-2"), [], "no name")
 
 
     def test_claude_command_runs_in_the_memory_slice(self):

@@ -58,6 +58,26 @@ def has_transcript(session_id):
     return any((config.main_dir() / "projects").glob(f"*/{session_id}.jsonl"))
 
 
+def session_name(session_id):
+    """The name given to a session (/rename): the last custom-title line of its transcript, or ""."""
+    name = ""
+    for path in (config.main_dir() / "projects").glob(f"*/{session_id}.jsonl"):
+        with open(path, "rb") as lines:
+            for line in lines:
+                if line.startswith(b'{"type":"custom-title"'):
+                    name = json.loads(line).get("customTitle") or ""
+    return name
+
+
+def remote_control_name(session_id):
+    """On another account, Remote Control starts a new link under a default title (« Chat on <host> »)
+    and /rename no longer changes it: the resumed session must be launched with its name."""
+    if profiles.read_json(config.main_dir() / "settings.json").get("remoteControlAtStartup") is not True:
+        return []
+    name = session_name(session_id)
+    return [f"--remote-control={name}"] if name else []
+
+
 def claude_command(real, args):
     """One session's command line. With `memory_slice` set, the session runs in that systemd
     user slice: every session and all it spawns (tests, builds, installs) share its memory cap,
@@ -113,6 +133,8 @@ def run(name, args):
         args = kept_options(args)
         if has_transcript(session_id):
             args += ["--resume", session_id]
+            if target != name:
+                args += remote_control_name(session_id)
             grey(f"↻ resuming the session on profile {target}")
         else:
             grey(f"↻ empty session: new session on profile {target}")
@@ -327,6 +349,8 @@ def relaunch(session, target):
     pid, sid, cwd = session["pid"], session["sessionId"], session["cwd"]
     # Absolute path: the shell of the window may predate the PATH that has claude-helper.
     command = f"cd {shlex.quote(cwd)} && {shlex.quote(str(config.ENTRY))} profile run {target} --resume {sid}"
+    if target != session["profile"]:
+        command += "".join(f" {shlex.quote(arg)}" for arg in remote_control_name(sid))
     launcher = env_of(pid, LAUNCHER_VAR)
     window = kitty_window(pid)
     if alive(launcher):

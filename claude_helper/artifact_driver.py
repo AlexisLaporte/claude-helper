@@ -76,16 +76,34 @@ async def invite(page, email, slug):
     return ("ok" if email in await dialog.inner_text() else "failed"), title
 
 
-async def accept(page, slug):
+async def settled_title(page, slug):
+    """The artifact's title once its page is up: the invitation page may take a while to show."""
     await page.goto(BASE + slug); await asyncio.sleep(7)
-    button = page.get_by_text("Voir l’invitation")
-    if not await button.count():
+    for _ in range(8):
         title = await page.title()
-        return ("failed" if title.startswith("Connexion") else "already"), title
-    await button.first.click(timeout=8000); await asyncio.sleep(5)
-    await page.get_by_text("Accepter et ouvrir").first.click(timeout=8000); await asyncio.sleep(8)
-    await page.goto(BASE + slug); await asyncio.sleep(7)
-    return ("failed" if await page.get_by_text("Voir l’invitation").count() else "ok"), await page.title()
+        if title and title != "Claude":
+            return title
+        await asyncio.sleep(1)
+    return title
+
+
+def is_open(title):
+    """The artifact itself, not the sign-in, invitation or not-found page."""
+    return bool(title) and title != "Claude" and not title.startswith(("Connexion", "Invitation", "Page introuvable"))
+
+
+async def accept(page, slug):
+    title = await settled_title(page, slug)
+    if is_open(title):
+        return "already", title
+    if not title.startswith("Invitation"):
+        raise RuntimeError(f"not the invitation page: {title}")
+    await page.get_by_text("Voir l’invitation").first.click(timeout=8000); await asyncio.sleep(5)
+    await page.get_by_text("Accepter et ouvrir").first.click(timeout=15000); await asyncio.sleep(8)
+    title = await settled_title(page, slug)
+    if not is_open(title):
+        raise RuntimeError(f"still not open after accepting: {title}")
+    return "ok", title
 
 
 async def main(port, action, email, slugs):

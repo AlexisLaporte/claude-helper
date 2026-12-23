@@ -110,6 +110,7 @@ artifact_accept_profile = "main"          # a profile whose browser window is si
 After an `Artifact` publish or a Claude Docs creation on one of those profiles, the hook starts `artifact share` in the background (`systemd-run --user`). Neither Claude Code nor the artifact API can share, only the claude.ai page can, so it drives the browser windows of `browser`: the owner's window invites the master as editor, then the master's window accepts the invitation (an invitation nobody accepts expires after 30 days, and no e-mail announces it).
 
 - `claude-helper artifact share <link or id>… [-p profile]`: the same by hand; without ids, retry the failures.
+- `claude-helper artifact collect <ssh host>`: share from here what a machine without a screen could not (its browser cannot open there). It reads that machine's failures over ssh and writes nothing there.
 - `claude-helper artifact list`: what was shared, and what failed with its reason.
 - State: `~/.local/state/claude-helper/artifacts.json`; log: `artifacts.log` next to it.
 - A window that is already open cannot be driven: the share fails, says so, and `artifact share` retries once it is closed.

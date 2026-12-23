@@ -37,7 +37,8 @@ async def share_dialog(page):
         await page.get_by_role("button", name="Compris").click(timeout=2000); await asyncio.sleep(1)
     except Exception:
         pass
-    await page.locator('button[aria-label^="Partager"]').first.click(timeout=15000); await asyncio.sleep(2)
+    # « Partager… », then « Partagé. Partager, … » once the artifact is shared.
+    await page.locator('button[aria-label*="Partager"]').first.click(timeout=15000); await asyncio.sleep(2)
     return page.locator("[role=dialog]").filter(has_text="Personnes ayant accès").first
 
 
@@ -47,10 +48,10 @@ async def invite(page, email, slug):
     dialog = await share_dialog(page)
     if email in await dialog.inner_text():
         return "already", title
-    await dialog.get_by_placeholder("Inviter des personnes par e-mail").fill(email); await asyncio.sleep(1.5)
-    await page.locator("text=Inviter " + email).first.click(timeout=8000); await asyncio.sleep(2)
-    role = page.locator('button[role=combobox][aria-label$="Son accès"]')
-    if not (await role.get_attribute("aria-label", timeout=5000)).startswith("Éditeur"):
+    await dialog.get_by_placeholder("Ajoutez des adresses e-mail").first.fill(email, timeout=8000); await asyncio.sleep(1.5)
+    await page.locator("[role=option]").filter(has_text="Inviter " + email).first.click(timeout=8000); await asyncio.sleep(2)
+    role = page.locator('button[role=combobox][aria-label^="Son accès"]')
+    if "Éditeur" not in await role.inner_text(timeout=5000):
         await role.click(); await asyncio.sleep(1)
         await page.locator("[role=option]").filter(has_text="Éditeur").first.click(timeout=5000)
         await asyncio.sleep(1)

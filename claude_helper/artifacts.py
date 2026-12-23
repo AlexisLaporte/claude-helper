@@ -156,6 +156,10 @@ def window_running(directory):
     return False
 
 
+def has_screen():
+    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -165,6 +169,9 @@ def free_port():
 @contextmanager
 def window(name):
     """The profile's browser window, started with a debugging port."""
+    if not has_screen():
+        raise RuntimeError("no screen on this machine: share it from one that has a screen, "
+                           "with `claude-helper artifact share --profile <profile> <id>`")
     directory = browser.windows_dir() / browser.window_of(name)
     if window_running(directory):
         raise RuntimeError(f"the browser window of {name} is already open ({directory.name}): "
@@ -245,6 +252,26 @@ def share(ids, name=None):
                 log(line)
             save_state(state)
     return 1 if failed else 0
+
+
+def collect(host):
+    """Share from here what a machine without a screen could not: its failures, read over ssh, never written back.
+    What is done here stays done, whatever that machine still lists."""
+    out = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "--", host,
+                          "cat ~/.local/state/claude-helper/artifacts.json"],
+                         capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+    if out.returncode:
+        die(f"{host}: {out.stderr.strip()[-300:] or 'its list cannot be read'}")
+    done, allowed, waiting = done_ids(), config.setting("artifact_share_from"), {}
+    for slug, v in json.loads(out.stdout).items():
+        if v.get("status") != "done" and slug not in done:
+            if v.get("profile") not in allowed:
+                die(f"{host}: {slug} belongs to {v.get('profile')}, not in artifact_share_from")
+            waiting.setdefault(v["profile"], []).append(artifact_id(slug))
+    if not waiting:
+        print(f"{host}: nothing to share")
+        return 0
+    return max(share(slugs, name) for name, slugs in waiting.items())
 
 
 def listing():

@@ -3,6 +3,7 @@ import io
 import json
 import os
 import signal
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -347,6 +348,34 @@ class Artifacts(Home):
         self.assertEqual(artifacts.artifact_id("AAAAAAAAAAAAAAAAAAAAAA"), "AAAAAAAAAAAAAAAAAAAAAA")
         with self.assertRaises(SystemExit):
             artifacts.artifact_id("nope")
+
+    def test_window_says_there_is_no_screen(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("DISPLAY", None)
+            os.environ.pop("WAYLAND_DISPLAY", None)
+            with self.assertRaisesRegex(RuntimeError, "no screen"), artifacts.window("team"):
+                pass
+
+    def collect(self, there, code=0):
+        out = subprocess.CompletedProcess([], code, json.dumps(there), "unreachable")
+        with mock.patch.object(artifacts.subprocess, "run", return_value=out), \
+                mock.patch.object(artifacts, "share", return_value=0) as share:
+            return artifacts.collect("host"), share
+
+    def test_collect_shares_only_what_is_not_done_on_either_side(self):
+        (self.home / ".config/claude-helper").mkdir(parents=True, exist_ok=True)
+        (self.home / ".config/claude-helper/config.toml").write_text('artifact_share_from = ["team"]\n')
+        failed, done, here = "A" * 22, "B" * 22, "C" * 22
+        artifacts.save_state({here: {"status": "done", "profile": "team", "at": ""}})
+        there = {failed: {"status": "failed", "profile": "team"}, done: {"status": "done", "profile": "team"},
+                 here: {"status": "failed", "profile": "team"}}
+        code, share = self.collect(there)
+        self.assertEqual(code, 0)
+        share.assert_called_once_with([failed], "team")
+        with self.assertRaises(SystemExit):
+            self.collect({failed: {"status": "failed", "profile": "main"}})
+        with self.assertRaises(SystemExit):
+            self.collect({}, code=255)
 
 if __name__ == "__main__":
     unittest.main()

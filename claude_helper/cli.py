@@ -69,6 +69,8 @@ def parser():
     s = asub.add_parser("share", help="invite artifact_share_to and accept from its window; no id: retry failures")
     s.add_argument("ids", nargs="*", help="artifact links or ids")
     s.add_argument("--profile", "-p", help="the owner's profile; default: the one of this process")
+    s = asub.add_parser("collect", help="share from here the failures of a machine without a screen")
+    s.add_argument("host", help="its ssh name")
     asub.add_parser("list", help="artifacts shared so far, and the failures")
     asub.add_parser("hook", help="PostToolUse hook: after a publish, share in the background")
     return p
@@ -126,6 +128,8 @@ def dispatch(args):
         match a.action:
             case "share":
                 return artifacts.share(a.ids, a.profile)
+            case "collect":
+                return artifacts.collect(a.host)
             case "list":
                 artifacts.listing()
             case "hook":

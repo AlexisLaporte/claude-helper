@@ -65,8 +65,9 @@ def session_name(session_id):
         with open(path, "rb") as lines:
             for line in lines:
                 if line.startswith(b'{"type":"custom-title"'):
-                    name = json.loads(line).get("customTitle") or ""
-    return name
+                    name = json.loads(line).get("customTitle")
+    # Ends up on a command line, typed in a terminal when there is no launcher: nothing but text.
+    return "".join(c for c in name if c.isprintable()).strip() if isinstance(name, str) else ""
 
 
 def remote_control_name(session_id):
@@ -361,8 +362,9 @@ def relaunch(session, target):
         listen_on, window_id = window
         stop(pid)
         if back_to_shell(listen_on, window_id):
+            # --stdin: sent as is. As an argument, kitty would decode backslash escapes, which undoes the quoting.
             subprocess.run(["kitty", "@", "--to", listen_on, "send-text", "--match", f"id:{window_id}",
-                            command + "\r"])
+                            "--stdin"], input=(command + "\r").encode())
             log(f"  {pid} relaunched in its kitty window ({sid})")
         else:
             log(f"  ✗ {pid}: kitty window {window_id} did not come back to its shell. By hand:\n      {command}")

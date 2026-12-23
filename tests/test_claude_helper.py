@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import shlex
 import signal
 import subprocess
 import sys
@@ -189,6 +190,26 @@ marker="$HOME/.local/state/claude-helper/relaunch/$CLAUDE_HELPER_LAUNCHER_PID"
         self.assertEqual(launch.remote_control_name("sid-2"), ["--remote-control=x"])
         transcript.write_text("{}\n")
         self.assertEqual(launch.remote_control_name("sid-2"), [], "no name")
+        transcript.write_text('{"type":"custom-title","customTitle":["x"]}\n')
+        self.assertEqual(launch.remote_control_name("sid-2"), [], "not a text")
+
+    def test_a_hostile_name_stays_one_quoted_word_in_a_kitty_window(self):
+        name = "x\\x27; touch /tmp/no; '\r\x03\x1b"
+        transcript = self.main / "projects" / "p" / "sid-3.jsonl"
+        transcript.parent.mkdir()
+        transcript.write_text(json.dumps({"type": "custom-title", "customTitle": name}, separators=(",", ":")) + "\n")
+        (self.main / "settings.json").write_text('{"remoteControlAtStartup": true}')
+        session = {"pid": 1, "sessionId": "sid-3", "cwd": "/work", "profile": "main"}
+        with mock.patch.object(launch, "env_of", return_value=""), mock.patch.object(launch, "alive", return_value=False), \
+                mock.patch.object(launch, "kitty_window", return_value=("unix:x", "7")), mock.patch.object(launch, "stop"), \
+                mock.patch.object(launch, "back_to_shell", return_value=True), mock.patch.object(launch, "log"), \
+                mock.patch.object(launch.subprocess, "run") as run:
+            launch.relaunch(session, "work")
+        typed = run.call_args.kwargs["input"].decode()
+        self.assertIn("--stdin", run.call_args.args[0])
+        self.assertTrue(typed.endswith("\r"))
+        self.assertTrue(typed[:-1].isprintable())
+        self.assertEqual(shlex.split(typed)[-1], "--remote-control=x\\x27; touch /tmp/no; '")
 
 
     def test_claude_command_runs_in_the_memory_slice(self):

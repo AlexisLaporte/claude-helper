@@ -256,10 +256,9 @@ class Restart(Home):
 class NotStarted(Home):
     def test_a_child_of_the_launcher_without_a_session(self):
         fake = self.home / "claude"
-        fake.symlink_to("/bin/sleep")
         env = dict(os.environ, **{launch.LAUNCHER_VAR: str(os.getpid()), "CLAUDE_PROFILE": "work"})
-        child = subprocess.Popen([str(fake), "30"], env=env, cwd=self.home)
-        self.addCleanup(child.wait)
+        child = subprocess.Popen([str(fake), "-c", "input()"], executable=sys.executable, stdin=subprocess.PIPE, env=env, cwd=self.home)
+        self.addCleanup(child.communicate)
         self.addCleanup(child.kill)
         with mock.patch.object(config, "claude_bin", lambda: fake), mock.patch.object(launch, "START_GRACE", -1):
             found = launch.not_started(set())

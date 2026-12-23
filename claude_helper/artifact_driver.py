@@ -32,13 +32,27 @@ async def signed_in_as(page):
         "async () => { const r = await fetch('/api/account'); return r.ok ? (await r.json()).email_address : null }")
 
 
+async def share_button(page):
+    """The visible one: a Claude Doc hides the page's button and shows its own, in the frame of the doc.
+    « Partager… » becomes « Partagé. Partager, … » once the artifact is shared."""
+    for _ in range(15):
+        if (await page.title()).startswith("Page introuvable"):
+            raise RuntimeError("page not found: deleted, or not of this account")
+        for frame in page.frames:
+            buttons = frame.locator('button[aria-label*="Partager"], button[aria-label^="Partagé"]')
+            for i in range(await buttons.count()):
+                if await buttons.nth(i).is_visible():
+                    return buttons.nth(i)
+        await asyncio.sleep(1)
+    raise RuntimeError("no visible share button")
+
+
 async def share_dialog(page):
     try:  # a "what's new" bubble also has role=dialog and sits on top
         await page.get_by_role("button", name="Compris").click(timeout=2000); await asyncio.sleep(1)
     except Exception:
         pass
-    # « Partager… », then « Partagé. Partager, … » once the artifact is shared.
-    await page.locator('button[aria-label*="Partager"]').first.click(timeout=15000); await asyncio.sleep(2)
+    await (await share_button(page)).click(timeout=8000); await asyncio.sleep(2)
     return page.locator("[role=dialog]").filter(has_text="Personnes ayant accès").first
 
 

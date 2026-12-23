@@ -193,24 +193,38 @@ marker="$HOME/.local/state/claude-helper/relaunch/$CLAUDE_HELPER_LAUNCHER_PID"
         transcript.write_text('{"type":"custom-title","customTitle":["x"]}\n')
         self.assertEqual(launch.remote_control_name("sid-2"), [], "not a text")
 
-    def test_a_hostile_name_stays_one_quoted_word_in_a_kitty_window(self):
-        name = "x\\x27; touch /tmp/no; '\r\x03\x1b"
+    def relaunch_in_kitty(self, cwd):
+        session = {"pid": 1, "sessionId": "sid-3", "cwd": cwd, "profile": "main"}
+        with mock.patch.object(launch, "env_of", return_value=""), mock.patch.object(launch, "alive", return_value=False), \
+                mock.patch.object(launch, "kitty_window", return_value=("unix:x", "7")), \
+                mock.patch.object(launch, "stop") as stop, mock.patch.object(launch, "log"), \
+                mock.patch.object(launch, "back_to_shell", return_value=True), \
+                mock.patch.object(launch.subprocess, "run") as run:
+            launch.relaunch(session, "work")
+        return stop, run
+
+    def test_kitty_window_gets_no_name_and_no_unusual_directory(self):
+        stop, run = self.relaunch_in_kitty("/my work/it's")
+        typed = run.call_args.kwargs["input"].decode()
+        self.assertIn("--stdin", run.call_args.args[0])
+        self.assertEqual(shlex.split(typed), ["cd", "/my work/it's", "&&", str(config.ENTRY), "profile", "run", "work",
+                                              "--resume", "sid-3", launch.KEEP_NAME])
+        for cwd in ("/a\rb", "/a\x1bb", "/a\\x27b"):
+            stop, run = self.relaunch_in_kitty(cwd)
+            stop.assert_not_called()
+            run.assert_not_called()
+
+    def test_run_looks_the_name_up_itself(self):
+        name = "x\\x27; touch /tmp/no; '\r\x03"
         transcript = self.main / "projects" / "p" / "sid-3.jsonl"
         transcript.parent.mkdir()
         transcript.write_text(json.dumps({"type": "custom-title", "customTitle": name}, separators=(",", ":")) + "\n")
         (self.main / "settings.json").write_text('{"remoteControlAtStartup": true}')
-        session = {"pid": 1, "sessionId": "sid-3", "cwd": "/work", "profile": "main"}
-        with mock.patch.object(launch, "env_of", return_value=""), mock.patch.object(launch, "alive", return_value=False), \
-                mock.patch.object(launch, "kitty_window", return_value=("unix:x", "7")), mock.patch.object(launch, "stop"), \
-                mock.patch.object(launch, "back_to_shell", return_value=True), mock.patch.object(launch, "log"), \
-                mock.patch.object(launch.subprocess, "run") as run:
-            launch.relaunch(session, "work")
-        typed = run.call_args.kwargs["input"].decode()
-        self.assertIn("--stdin", run.call_args.args[0])
-        self.assertTrue(typed.endswith("\r"))
-        self.assertTrue(typed[:-1].isprintable())
-        self.assertEqual(shlex.split(typed)[-1], "--remote-control=x\\x27; touch /tmp/no; '")
-
+        previous = signal.getsignal(signal.SIGINT)
+        self.addCleanup(signal.signal, signal.SIGINT, previous)
+        with mock.patch.object(launch.subprocess, "call", return_value=0) as call:
+            launch.run("main", ["--resume", "sid-3", launch.KEEP_NAME])
+        self.assertEqual(call.call_args.args[0][1:], ["--resume", "sid-3", "--remote-control=x\\x27; touch /tmp/no; '"])
 
     def test_claude_command_runs_in_the_memory_slice(self):
         real = Path("/bin/claude")

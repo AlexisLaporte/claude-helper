@@ -28,6 +28,7 @@ OPTIONS_WITH_VALUE = ("--permission-mode", "--model", "--effort", "--add-dir", "
                       "--agent", "--settings", "--append-system-prompt")
 FLAGS = ("--dangerously-skip-permissions", "--verbose", "--chrome", "--no-chrome", "--ide",
          "--strict-mcp-config")
+KEEP_NAME = "--keep-remote-name"  # ours, for `profile run`: the resumed session comes from another account
 START_GRACE = 25  # seconds a session may take to come up before it counts as stuck
 SWITCH_TIMEOUT = 1800
 
@@ -66,7 +67,7 @@ def session_name(session_id):
             for line in lines:
                 if line.startswith(b'{"type":"custom-title"'):
                     name = json.loads(line).get("customTitle")
-    # Ends up on a command line, typed in a terminal when there is no launcher: nothing but text.
+    # Shown in Remote Control, passed as one argument: nothing but text.
     return "".join(c for c in name if c.isprintable()).strip() if isinstance(name, str) else ""
 
 
@@ -111,6 +112,10 @@ def run(name, args):
     marker = relaunch_dir() / str(os.getpid())
     # Ctrl+C belongs to Claude: the launcher must survive it to keep its loop.
     signal.signal(signal.SIGINT, lambda *_: None)
+    if KEEP_NAME in args:
+        args = [arg for arg in args if arg != KEEP_NAME]
+        if "--resume" in args[:-1]:
+            args += remote_control_name(args[args.index("--resume") + 1])
     while True:
         marker.unlink(missing_ok=True)
         profiles.sync(name, quiet=True)
@@ -351,13 +356,16 @@ def relaunch(session, target):
     # Absolute path: the shell of the window may predate the PATH that has claude-helper.
     command = f"cd {shlex.quote(cwd)} && {shlex.quote(str(config.ENTRY))} profile run {target} --resume {sid}"
     if target != session["profile"]:
-        command += "".join(f" {shlex.quote(arg)}" for arg in remote_control_name(sid))
+        command += f" {KEEP_NAME}"  # never the name itself: this line is typed in a shell
     launcher = env_of(pid, LAUNCHER_VAR)
     window = kitty_window(pid)
     if alive(launcher):
         (relaunch_dir() / launcher).write_text(f"{target}\n{sid}\n")
         stop(pid)
         log(f"  {pid} relaunched by its launcher ({sid})")
+    elif window and (not command.isprintable() or "\\" in command):
+        # Typed in a terminal, control characters act; and shells disagree on a quoted backslash.
+        log(f"  ✗ {pid}: unusual characters in its directory, left running: relaunch it by hand ({sid})")
     elif window:
         listen_on, window_id = window
         stop(pid)

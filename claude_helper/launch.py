@@ -28,6 +28,7 @@ OPTIONS_WITH_VALUE = ("--permission-mode", "--model", "--effort", "--add-dir", "
                       "--agent", "--settings", "--append-system-prompt")
 FLAGS = ("--dangerously-skip-permissions", "--verbose", "--chrome", "--no-chrome", "--ide",
          "--strict-mcp-config")
+START_GRACE = 25  # seconds a session may take to come up before it counts as stuck
 SWITCH_TIMEOUT = 1800
 
 
@@ -164,12 +165,39 @@ def launched_by(pid):
     return "manual"
 
 
+def not_started(live_pids):
+    """Sessions this launcher opened that never came up: Claude Code runs but waits on a question asked
+    before the session starts (« Trust this folder? »…). One dict per pid."""
+    found = []
+    uptime = float(Path("/proc/uptime").read_text().split()[0])
+    for proc in Path("/proc").glob("[0-9]*"):
+        try:
+            pid, args = int(proc.name), (proc / "cmdline").read_bytes().decode(errors="replace").split("\0")
+            stat = (proc / "stat").read_text().rsplit(")", 1)[1].split()
+            ppid, age = stat[1], uptime - int(stat[19]) / os.sysconf("SC_CLK_TCK")
+            if (pid in live_pids or age < START_GRACE
+                    or ppid != env_of(pid, LAUNCHER_VAR) or args[0] != str(config.claude_bin())
+                    or "-p" in args or "--print" in args):
+                continue
+            found.append({"pid": pid, "profile": env_of(pid, "CLAUDE_PROFILE"), "cwd": os.readlink(proc / "cwd"),
+                          "launcher": ppid, "sessionId": args[args.index("--resume") + 1] if "--resume" in args else ""})
+        except (OSError, ValueError, IndexError):
+            continue  # gone meanwhile, or not ours
+    return found
+
+
 def live():
     row = "%-8s %-10s %-8s %-9s %-38s %s"
     print(row % ("PID", "PROFILE", "STATUS", "RELAUNCH", "SESSION", "CWD"))
-    for s in live_sessions():
+    sessions = live_sessions()
+    for s in sessions:
         print(row % (s["pid"], s["profile"], s.get("status", "?"), launched_by(s["pid"]),
                      s.get("sessionId", ""), s.get("cwd", "")))
+    stuck = not_started({s["pid"] for s in sessions})
+    for s in stuck:
+        print(row % (s["pid"], s["profile"], "stuck", "-", s["sessionId"], s["cwd"]))
+    if stuck:
+        grey(f"stuck: {len(stuck)} session(s) not started, a question waits on their screen")
 
 
 # --- switch --------------------------------------------------------------------
@@ -338,8 +366,20 @@ def notify(title, text):
         subprocess.run(["notify-send", title, text])
 
 
+def log_unanswered(launchers):
+    """Once relaunched, a session may stop on a question (trust, account): say which in the log."""
+    time.sleep(START_GRACE + 5)
+    sessions = live_sessions()
+    waiting = [s for s in sessions if s.get("status") == "waiting" and env_of(s["pid"], LAUNCHER_VAR) in launchers]
+    stuck = [s for s in not_started({s["pid"] for s in sessions}) if s["launcher"] in launchers]
+    for s in waiting + stuck:
+        log(f"  ⚠ {s['pid']} waits on a question on its screen ({s.get('sessionId') or 'new session'}, {s.get('cwd', '')})")
+    return len(waiting) + len(stuck)
+
+
 def relaunch_when_idle(waiting, force):
     """Relaunch each {pid: (session, profile)} as soon as it is not busy; the number relaunched."""
+    launchers = {env_of(pid, LAUNCHER_VAR) for pid in waiting} - {""}
     start = time.time()
     relaunch_dir().mkdir(parents=True, exist_ok=True)
     done = 0
@@ -360,4 +400,6 @@ def relaunch_when_idle(waiting, force):
             log(f"  ✗ giving up after {SWITCH_TIMEOUT // 60} min, still busy: {' '.join(map(str, waiting))}")
             break
         time.sleep(3)
+    if done and launchers:
+        log_unanswered(launchers)
     return done

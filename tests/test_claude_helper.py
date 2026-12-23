@@ -253,6 +253,22 @@ class Restart(Home):
             self.assertEqual(targets, {102: "team"})
 
 
+class NotStarted(Home):
+    def test_a_child_of_the_launcher_without_a_session(self):
+        fake = self.home / "claude"
+        fake.symlink_to("/bin/sleep")
+        env = dict(os.environ, **{launch.LAUNCHER_VAR: str(os.getpid()), "CLAUDE_PROFILE": "work"})
+        child = subprocess.Popen([str(fake), "30"], env=env, cwd=self.home)
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        with mock.patch.object(config, "claude_bin", lambda: fake), mock.patch.object(launch, "START_GRACE", -1):
+            found = launch.not_started(set())
+            self.assertEqual([(s["pid"], s["profile"]) for s in found], [(child.pid, "work")])
+            self.assertEqual(launch.not_started({child.pid}), [])
+        with mock.patch.object(config, "claude_bin", lambda: fake):
+            self.assertEqual(launch.not_started(set()), [], "still coming up")
+
+
 class Sessions(Home):
     def transcript(self, project, sid, *entries):
         path = self.main / "projects" / project / f"{sid}.jsonl"

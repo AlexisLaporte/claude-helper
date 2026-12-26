@@ -286,7 +286,8 @@ class Restart(Home):
         with self.assertRaises(SystemExit):
             self.restart("bbbb", every=False, force=False, to="nope")
         self.quiet(profiles.init, "team")
-        self.assertEqual(self.restart("bbbb", every=False, force=False, to="team"), 0)
+        with mock.patch.object(launch, "is_logged_in", return_value=True):
+            self.assertEqual(self.restart("bbbb", every=False, force=False, to="team"), 0)
         launch.detach.assert_called_once_with(["profile", "_restart-worker", "0", "team", "bbbb3333-z"])
 
     def test_worker_relaunches_on_the_own_profile(self):
@@ -298,6 +299,54 @@ class Restart(Home):
             self.quiet(launch.restart_worker, False, "team", ["aaaa2222-y"])
             targets = {pid: target for pid, (_, target) in when_idle.call_args.args[0].items()}
             self.assertEqual(targets, {102: "team"})
+
+
+class LoginFirst(Home):
+    def setUp(self):
+        super().setUp()
+        self.quiet(profiles.init, "team")
+        for name in ("detach", "run"):
+            patcher = mock.patch.object(launch, name)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        patcher = mock.patch.object(launch, "live_sessions",
+                                    lambda: [{"pid": 101, "sessionId": "aaaa1111-x", "profile": "main"}])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def switch(self, logins, is_terminal):
+        with mock.patch.object(launch, "is_logged_in", side_effect=logins), \
+                mock.patch("sys.stdin", mock.Mock(isatty=lambda: is_terminal)), \
+                mock.patch("sys.stderr", io.StringIO()):
+            self.quiet(launch.switch, "team")
+
+    def test_refused_before_anything_changes(self):
+        for logins, is_terminal in (([False], False), ([False, False], True)):
+            with self.assertRaises(SystemExit):
+                self.switch(logins, is_terminal)
+        with mock.patch.object(launch, "is_logged_in", return_value=False), self.assertRaises(SystemExit), \
+                mock.patch("sys.stdin", mock.Mock(isatty=lambda: False)):
+            self.quiet(launch.restart, ["aaaa"], False, False, "team")
+        self.assertEqual(profiles.current(), "main")
+        launch.detach.assert_not_called()
+
+    def test_login_offered_in_a_terminal_then_switches(self):
+        self.switch([False, True], True)
+        launch.run.assert_called_once_with("team", ["auth", "login"])
+        self.assertEqual(profiles.current(), "team")
+        launch.detach.assert_called_once()
+
+    def test_login_read_from_claude_code_for_that_profile(self):
+        def answer(text):
+            return mock.patch.object(launch.subprocess, "run", return_value=mock.Mock(stdout=text, returncode=1))
+        with mock.patch.object(config, "claude_bin", lambda: Path("/opt/claude")):
+            with answer('{"loggedIn": true}') as called:
+                self.assertTrue(launch.is_logged_in("team"))
+                self.assertEqual(called.call_args.kwargs["env"]["CLAUDE_CONFIG_DIR"], str(self.home / ".claude-team"))
+            with answer('{"loggedIn": false}'):
+                self.assertFalse(launch.is_logged_in("team"))
+            with answer("oops"), self.assertRaises(SystemExit):
+                launch.is_logged_in("team")
 
 
 class NotStarted(Home):

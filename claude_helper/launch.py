@@ -15,6 +15,7 @@ import shlex
 import shutil
 import signal
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -148,6 +149,34 @@ def run(name, args):
     return code if code >= 0 else 128 - code  # killed by a signal: the shell convention
 
 
+def is_logged_in(name):
+    """What Claude Code itself says of this profile's login; an unreadable answer is an error, not a no."""
+    env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CONFIG_DIR", "CLAUDE_PROFILE")}
+    if name != profiles.main_name():
+        env["CLAUDE_CONFIG_DIR"] = str(profiles.directory(name))
+    out = subprocess.run([str(config.claude_bin()), "auth", "status"], env=env, stdin=subprocess.DEVNULL,
+                         capture_output=True, text=True, timeout=60)
+    try:
+        return json.loads(out.stdout)["loggedIn"] is True
+    except (ValueError, KeyError, TypeError):
+        die(f"cannot read the login of profile {name} (claude auth status, code {out.returncode})")
+
+
+def require_login(name):
+    """Before any session is stopped: on a profile without a login, each one would come back to a
+    login screen. In a terminal, the login is offered on the spot."""
+    profiles.require(name)
+    if is_logged_in(name):
+        return
+    if sys.stdin.isatty():
+        print(f"Profile {name} is not logged in on this machine: log in first, the sessions follow.")
+        run(name, ["auth", "login"])
+        if is_logged_in(name):
+            return
+    die(f"profile {name} is not logged in on this machine, nothing changed. "
+        f"In a terminal here: claude-helper profile run {name} auth login")
+
+
 def use(name):
     profiles.set_current(name)
     green(f"current profile: {name} — `claude` now launches it")
@@ -231,6 +260,7 @@ def live():
 # --- switch --------------------------------------------------------------------
 
 def switch(name, force=False):
+    require_login(name)
     use(name)
     sessions = live_sessions()
     todo = [s for s in sessions if s["profile"] != name]
@@ -267,7 +297,7 @@ def restart(targets, every=False, force=False, to=None):
     0 once the restart is scheduled: the waiting happens in a detached worker. The current profile
     is left as it is: `to` moves these sessions only."""
     if to:
-        profiles.require(to)
+        require_login(to)
     sessions = live_sessions()
     if every:
         todo = sessions

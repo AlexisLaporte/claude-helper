@@ -39,7 +39,7 @@ A profile is a `CLAUDE_CONFIG_DIR` — the one thing Claude Code really partitio
 |---|---|
 | `profile list [--offline]` | profiles, account, organization and role, quota used (5 hours / 7 days, asked to the API with each profile's token), current one marked `*`; a `≡` note when two profiles are the same account |
 | `profile use <name>` | the current profile — the one `claude` launches |
-| `profile switch <name> [--force]` | `use`, **and** relaunch every open session on that account with `--resume` |
+| `profile switch <name> [--force]` | `use`, **and** relaunch every open session on that account with `--resume`. A profile not logged in on this machine is refused before anything changes; in a terminal, the login is offered first |
 | `profile live` | open sessions: pid, profile, status, how they can be relaunched; `stuck`: opened but not started, a question waits on its screen (« Trust this folder? »). A switch or restart logs them too |
 | `profile restart <session…> \| --all [--force] [--to <profile>]` | relaunch open sessions on their **own** profile (or on `--to`, without changing the current one) with `--resume`, each one once idle (a new MCP server, say). `<session>`: its id, first characters or pid. Detached, so a session can restart itself. Exit 0 scheduled, 3 no such open session (or ambiguous), 4 neither launcher nor kitty window |
 | `profile init <name>` | create `~/.claude-<name>` and link it to the main profile; then `/login` in it |

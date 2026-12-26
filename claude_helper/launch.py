@@ -29,7 +29,7 @@ OPTIONS_WITH_VALUE = ("--permission-mode", "--model", "--effort", "--add-dir", "
                       "--agent", "--settings", "--append-system-prompt")
 FLAGS = ("--dangerously-skip-permissions", "--verbose", "--chrome", "--no-chrome", "--ide",
          "--strict-mcp-config")
-KEEP_NAME = "--keep-remote-name"  # ours, for `profile run`: the resumed session comes from another account
+KEEP_NAME = "--keep-remote-name"  # ours, for `profile run`: the resumed session shows its own name in Remote Control
 START_GRACE = 25  # seconds a session may take to come up before it counts as stuck
 SWITCH_TIMEOUT = 1800
 
@@ -111,41 +111,43 @@ def run(name, args):
         die(f"{real} is the claude-helper wrapper itself: the Claude Code install is gone?")
     relaunch_dir().mkdir(parents=True, exist_ok=True)
     marker = relaunch_dir() / str(os.getpid())
-    # Ctrl+C belongs to Claude: the launcher must survive it to keep its loop.
+    # Ctrl+C belongs to Claude: the launcher must survive it to sync and relaunch.
     signal.signal(signal.SIGINT, lambda *_: None)
     if KEEP_NAME in args:
         args = [arg for arg in args if arg != KEEP_NAME]
         if "--resume" in args[:-1]:
             args += remote_control_name(args[args.index("--resume") + 1])
-    while True:
-        marker.unlink(missing_ok=True)
-        profiles.sync(name, quiet=True)
-        for cwd in {os.getcwd(), os.environ.get("PWD") or os.getcwd()}:
-            profiles.propagate_trust(path, cwd)
-        env = dict(os.environ, CLAUDE_PROFILE=name, BROWSER=str(config.ENTRY.parent / "claude-browser"))
-        env.update(session_env())
-        env[LAUNCHER_VAR] = str(os.getpid())
-        if name == profiles.main_name():
-            env.pop("CLAUDE_CONFIG_DIR", None)
-        else:
-            env["CLAUDE_CONFIG_DIR"] = str(path)
-        code = subprocess.call(claude_command(real, args), env=env)
-        profiles.sync(name, quiet=True)  # what the session changed goes up to the main profile
-        if not marker.exists():
-            break
-        target, session_id = marker.read_text().split()[:2]
-        marker.unlink()
-        if not profiles.exists(target):
-            break
-        args = kept_options(args)
-        if has_transcript(session_id):
-            args += ["--resume", session_id]
-            if target != name:
-                args += remote_control_name(session_id)
-            grey(f"↻ resuming the session on profile {target}")
-        else:
-            grey(f"↻ empty session: new session on profile {target}")
-        name, path = target, profiles.directory(target)
+    marker.unlink(missing_ok=True)
+    profiles.sync(name, quiet=True)
+    for cwd in {os.getcwd(), os.environ.get("PWD") or os.getcwd()}:
+        profiles.propagate_trust(path, cwd)
+    env = dict(os.environ, CLAUDE_PROFILE=name, BROWSER=str(config.ENTRY.parent / "claude-browser"))
+    env.update(session_env())
+    env[LAUNCHER_VAR] = str(os.getpid())
+    if name == profiles.main_name():
+        env.pop("CLAUDE_CONFIG_DIR", None)
+    else:
+        env["CLAUDE_CONFIG_DIR"] = str(path)
+    code = subprocess.call(claude_command(real, args), env=env)
+    profiles.sync(name, quiet=True)  # what the session changed goes up to the main profile
+    if not marker.exists():
+        return exit_code(code)
+    target, session_id = marker.read_text().split()[:2]
+    marker.unlink()
+    if not profiles.exists(target):
+        return exit_code(code)
+    args = kept_options(args)
+    if has_transcript(session_id):
+        args += ["--resume", session_id, KEEP_NAME]
+        grey(f"↻ resuming the session on profile {target}")
+    else:
+        grey(f"↻ empty session: new session on profile {target}")
+    # Same process, code read again: a launcher lives for days, and would relaunch with the code it started with.
+    sys.stdout.flush()
+    os.execv(config.ENTRY, [str(config.ENTRY), "profile", "run", target, *args])
+
+
+def exit_code(code):
     return code if code >= 0 else 128 - code  # killed by a signal: the shell convention
 
 
@@ -384,9 +386,8 @@ def back_to_shell(listen_on, window_id):
 def relaunch(session, target):
     pid, sid, cwd = session["pid"], session["sessionId"], session["cwd"]
     # Absolute path: the shell of the window may predate the PATH that has claude-helper.
-    command = f"cd {shlex.quote(cwd)} && {shlex.quote(str(config.ENTRY))} profile run {target} --resume {sid}"
-    if target != session["profile"]:
-        command += f" {KEEP_NAME}"  # never the name itself: this line is typed in a shell
+    command = f"cd {shlex.quote(cwd)} && {shlex.quote(str(config.ENTRY))} profile run {target} --resume {sid} {KEEP_NAME}"
+    # KEEP_NAME, never the name itself: this line is typed in a shell.
     launcher = env_of(pid, LAUNCHER_VAR)
     window = kitty_window(pid)
     if alive(launcher):

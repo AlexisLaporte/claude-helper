@@ -169,13 +169,10 @@ marker="$HOME/.local/state/claude-helper/relaunch/$CLAUDE_HELPER_LAUNCHER_PID"
 """)
         fake.chmod(0o755)
         self.configure(f'claude_bin = "{fake}"\n')
-        previous = signal.getsignal(signal.SIGINT)
-        try:
-            with redirect_stdout(io.StringIO()):
-                code = launch.run("main", ["--model", "opus", "hello"])
-        finally:
-            signal.signal(signal.SIGINT, previous)
-        self.assertEqual(code, 0)
+        # A process of its own: the launcher replaces itself, to relaunch with the code of the day.
+        done = subprocess.run([str(config.ENTRY), "profile", "run", "main", "--model", "opus", "hello"],
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
         self.assertEqual(calls.read_text().splitlines(), [
             "none main --model opus hello",
             f"""{self.home / '.claude-work'} work --model opus --resume sid-1 --remote-control=my "own" name""",

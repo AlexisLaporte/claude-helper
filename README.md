@@ -146,7 +146,7 @@ MemoryHigh=20G
 MemoryMax=22G
 ```
 
-State lives in `~/.local/state/claude-helper/` (current profile, relaunch markers, switch log).
+State lives in `~/.local/state/claude-helper/` (current profile, relaunch markers, switch log, and `switch.json`: the last `switch`, `{"to": profile, "at": ms}`).
 
 ## Tests
 

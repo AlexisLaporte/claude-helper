@@ -7,6 +7,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -325,7 +326,21 @@ class LoginFirst(Home):
                 mock.patch("sys.stdin", mock.Mock(isatty=lambda: False)):
             self.quiet(launch.restart, ["aaaa"], False, False, "team")
         self.assertEqual(profiles.current(), "main")
+        self.assertFalse((config.state_dir() / "switch.json").exists())
         launch.detach.assert_not_called()
+
+    def test_switch_is_noted_even_without_a_session_to_move(self):
+        before = int(time.time() * 1000)
+        with mock.patch.object(launch, "live_sessions", lambda: []):
+            self.switch([True], False)
+        noted = json.loads((config.state_dir() / "switch.json").read_text())
+        self.assertEqual(noted["to"], "team")
+        self.assertTrue(before <= noted["at"] <= time.time() * 1000)
+        self.assertEqual([p.name for p in config.state_dir().glob("switch.json*")], ["switch.json"])
+        with mock.patch.object(launch, "is_logged_in", return_value=True):
+            self.quiet(launch.restart, ["aaaa"], False, False, "team")
+            self.quiet(launch.use, "main")
+        self.assertEqual(json.loads((config.state_dir() / "switch.json").read_text()), noted)
 
     def test_login_offered_in_a_terminal_then_switches(self):
         self.switch([False, True], True)

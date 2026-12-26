@@ -42,6 +42,16 @@ def switch_log():
     return config.state_dir() / "switch.log"
 
 
+def note_switch(name):
+    """The last account change, for what reopens closed sessions later (the yah mod): those whose last turn
+    is older than `at` (ms) follow it to `to`. Written by `switch` only: `use` and `restart --to` move no one else."""
+    path = config.state_dir() / "switch.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    draft = path.with_name(f"{path.name}.{os.getpid()}")
+    draft.write_text(json.dumps({"to": name, "at": int(time.time() * 1000)}) + "\n")
+    draft.replace(path)
+
+
 def kept_options(args):
     kept, args = [], list(args)
     while args:
@@ -264,6 +274,7 @@ def live():
 def switch(name, force=False):
     require_login(name)
     use(name)
+    note_switch(name)
     sessions = live_sessions()
     todo = [s for s in sessions if s["profile"] != name]
     if not todo:

@@ -113,6 +113,7 @@ After an `Artifact` publish or a Claude Docs creation on one of those profiles, 
 - `claude-helper artifact collect <ssh host>`: share from here what a machine without a screen could not (its browser cannot open there). It reads that machine's failures over ssh and writes nothing there.
 - `claude-helper artifact list`: what was shared, and what failed with its reason.
 - State: `~/.local/state/claude-helper/artifacts.json`; log: `artifacts.log` next to it.
+- The window opens minimized and stays so: the driver presses its buttons from the keyboard, since a mouse click would raise it. It still needs a screen.
 - A window that is already open cannot be driven: the share fails, says so, and `artifact share` retries once it is closed.
 - Chrome is the system binary on the window's own profile, reached over CDP, with a Patchright driver run by `uv run --script` (the only dependency, kept out of the package). Never let Playwright or Patchright launch the browser on that profile: their default switches cannot decrypt its cookies, and the window ends up signed out.
 - The driver reads the claude.ai interface in French.

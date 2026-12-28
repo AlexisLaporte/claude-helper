@@ -173,7 +173,7 @@ def free_port():
 
 @contextmanager
 def window(name):
-    """The profile's browser window, started with a debugging port."""
+    """The profile's browser, started with a debugging port and no window: the driver opens it, minimized."""
     if not has_screen():
         raise RuntimeError("no screen on this machine: share it from one that has a screen, "
                            "with `claude-helper artifact share --profile <profile> <id>`")
@@ -184,7 +184,7 @@ def window(name):
     port = free_port()
     proc = subprocess.Popen([browser.binary(), f"--user-data-dir={directory}", f"--remote-debugging-port={port}",
                              "--no-first-run", "--no-default-browser-check", "--window-size=1600,1000",
-                             *DRAWN_BEHIND, "about:blank"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             *DRAWN_BEHIND, "--no-startup-window"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL, start_new_session=True)
     try:
         for _ in range(60):

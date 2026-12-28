@@ -8,9 +8,11 @@
 usage: artifact_driver.py <cdp port> invite <email> <id>…   (in the owner's window)
        artifact_driver.py <cdp port> accept <email> <id>…   (in the invitee's window)
 
-Attaches to a Chrome already started on the window's own profile, prints one JSON
-line per artifact: {"id", "status": ok|already|failed, "title", "detail"}, then
-closes the browser. The claude.ai interface is read in French.
+Attaches to a Chrome already started, without a window, on the window's own profile; opens
+one window, minimized, and keeps it so: a mouse click would raise it over the person's work,
+so buttons are pressed with Enter. Prints one JSON line per artifact:
+{"id", "status": ok|already|failed, "title", "detail"}, then closes the browser. The
+claude.ai interface is read in French.
 """
 import asyncio
 import json
@@ -24,6 +26,26 @@ BASE = "https://claude.ai/artifact/"
 def emit(slug, status, title="", detail=""):
     print(json.dumps({"id": slug, "status": status, "title": title, "detail": detail}, ensure_ascii=False),
           flush=True)
+
+
+async def minimized_page(b, cdp):
+    context = b.contexts[0]
+    if not context.pages:
+        await cdp.send("Target.createTarget", {"url": "about:blank", "newWindow": True, "background": True})
+    page = context.pages[0] if context.pages else await context.wait_for_event("page")
+    session = await context.new_cdp_session(page)
+    window = await session.send("Browser.getWindowForTarget")
+    await session.send("Browser.setWindowBounds", {"windowId": window["windowId"], "bounds": {"windowState": "minimized"}})
+    return page
+
+
+async def press(locator, timeout=8000):
+    await locator.press("Enter", timeout=timeout)
+
+
+def button_or_link(page, name):
+    """The control itself, not the text in it: Enter goes to what holds the focus."""
+    return page.get_by_role("button", name=name).or_(page.get_by_role("link", name=name)).first
 
 
 async def signed_in_as(page):
@@ -49,10 +71,10 @@ async def share_button(page):
 
 async def share_dialog(page):
     try:  # a "what's new" bubble also has role=dialog and sits on top
-        await page.get_by_role("button", name="Compris").click(timeout=2000); await asyncio.sleep(1)
+        await press(page.get_by_role("button", name="Compris"), 2000); await asyncio.sleep(1)
     except Exception:
         pass
-    await (await share_button(page)).click(timeout=8000); await asyncio.sleep(2)
+    await press(await share_button(page)); await asyncio.sleep(2)
     return page.locator("[role=dialog]").filter(has_text="Personnes ayant accès").first
 
 
@@ -63,13 +85,13 @@ async def invite(page, email, slug):
     if email in await dialog.inner_text():
         return "already", title
     await dialog.get_by_placeholder("Ajoutez des adresses e-mail").first.fill(email, timeout=8000); await asyncio.sleep(1.5)
-    await page.locator("[role=option]").filter(has_text="Inviter " + email).first.click(timeout=8000); await asyncio.sleep(2)
+    await press(page.locator("[role=option]").filter(has_text="Inviter " + email).first); await asyncio.sleep(2)
     role = page.locator('button[role=combobox][aria-label^="Son accès"]')
     if "Éditeur" not in await role.inner_text(timeout=5000):
-        await role.click(); await asyncio.sleep(1)
-        await page.locator("[role=option]").filter(has_text="Éditeur").first.click(timeout=5000)
+        await press(role); await asyncio.sleep(1)
+        await press(page.locator("[role=option]").filter(has_text="Éditeur").first, 5000)
         await asyncio.sleep(1)
-    await page.locator(f'button[aria-label="Envoyer une invitation à {email}"]').click(timeout=8000)
+    await press(page.locator(f'button[aria-label="Envoyer une invitation à {email}"]'))
     await asyncio.sleep(3)
     await page.goto(BASE + slug); await asyncio.sleep(5)
     dialog = await share_dialog(page)
@@ -98,8 +120,8 @@ async def accept(page, slug):
         return "already", title
     if not title.startswith("Invitation"):
         raise RuntimeError(f"not the invitation page: {title}")
-    await page.get_by_text("Voir l’invitation").first.click(timeout=8000); await asyncio.sleep(5)
-    await page.get_by_text("Accepter et ouvrir").first.click(timeout=15000); await asyncio.sleep(8)
+    await press(button_or_link(page, "Voir l’invitation")); await asyncio.sleep(5)
+    await press(button_or_link(page, "Accepter et ouvrir"), 15000); await asyncio.sleep(8)
     title = await settled_title(page, slug)
     if not is_open(title):
         raise RuntimeError(f"still not open after accepting: {title}")
@@ -109,8 +131,9 @@ async def accept(page, slug):
 async def main(port, action, email, slugs):
     async with async_playwright() as pw:
         b = await pw.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
-        page = b.contexts[0].pages[0] if b.contexts[0].pages else await b.contexts[0].new_page()
+        cdp = await b.new_browser_cdp_session()
         try:
+            page = await minimized_page(b, cdp)
             me = await signed_in_as(page)
             expected_ok = (me == email) if action == "accept" else bool(me)
             if not expected_ok:
@@ -125,7 +148,6 @@ async def main(port, action, email, slugs):
                 except Exception as error:
                     emit(slug, "failed", detail=f"{action}: {str(error).splitlines()[0][:150]}")
         finally:
-            cdp = await b.new_browser_cdp_session()
             await cdp.send("Browser.close")
 
 

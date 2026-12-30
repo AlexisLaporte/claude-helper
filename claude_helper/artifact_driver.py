@@ -78,24 +78,67 @@ async def share_dialog(page):
     return page.locator("[role=dialog]").filter(has_text="Personnes ayant accès").first
 
 
+async def choose_editor(page, control):
+    """Set this role list on « Éditeur ». The list follows the keyboard (aria-activedescendant): Enter on an
+    option itself selects nothing, so Home goes to the first one, and is checked before Enter."""
+    await press(control); await asyncio.sleep(1)
+    await page.keyboard.press("Home"); await asyncio.sleep(0.5)
+    active = await page.evaluate("""() => { const f = document.activeElement;
+        const o = document.getElementById(f?.getAttribute('aria-activedescendant') || '') || f; return o?.innerText || '' }""")
+    if not active.strip().startswith("Éditeur"):
+        await page.keyboard.press("Escape")
+        raise RuntimeError(f"« Éditeur » is not the first role of the list: {active.strip()[:40]!r}")
+    await page.keyboard.press("Enter"); await asyncio.sleep(1.5)
+
+
+def access_of(page, email):
+    """The role list of a person already in the dialog; its label ends with the role."""
+    return page.locator(f'[aria-label^="Accès pour {email}"]').first
+
+
+async def role_of(page, email):
+    try:
+        label = await access_of(page, email).get_attribute("aria-label", timeout=5000)
+    except Exception:
+        return None
+    return label.rsplit(",", 1)[-1].strip()
+
+
+async def check_shared(page, email, slug):
+    """What the page itself shows after a reload. A role it does not label (an invitation still waiting may
+    not) was checked before sending; another role than editor is a failure."""
+    await page.goto(BASE + slug); await asyncio.sleep(5)
+    dialog = await share_dialog(page)
+    role = await role_of(page, email)
+    if email not in await dialog.inner_text() or role not in ("Éditeur", None):
+        raise RuntimeError(f"shared as {role or 'nobody'}, « Éditeur » expected")
+
+
 async def invite(page, email, slug):
     await page.goto(BASE + slug); await asyncio.sleep(6)
     title = await page.title()
     dialog = await share_dialog(page)
     if email in await dialog.inner_text():
-        return "already", title
-    await dialog.get_by_placeholder("Ajoutez des adresses e-mail").first.fill(email, timeout=8000); await asyncio.sleep(1.5)
-    await press(page.locator("[role=option]").filter(has_text="Inviter " + email).first); await asyncio.sleep(2)
-    role = page.locator('button[role=combobox][aria-label^="Son accès"]')
-    if "Éditeur" not in await role.inner_text(timeout=5000):
-        await press(role); await asyncio.sleep(1)
-        await press(page.locator("[role=option]").filter(has_text="Éditeur").first, 5000)
-        await asyncio.sleep(1)
-    await press(page.locator(f'button[aria-label="Envoyer une invitation à {email}"]'))
-    await asyncio.sleep(3)
-    await page.goto(BASE + slug); await asyncio.sleep(5)
-    dialog = await share_dialog(page)
-    return ("ok" if email in await dialog.inner_text() else "failed"), title
+        role = await role_of(page, email)
+        if role == "Éditeur":
+            return "already", title
+        if role == "Aucun accès":  # its menu only offers « Supprimer »
+            raise RuntimeError(f"{email} is listed with « Aucun accès »: remove it on the page, then share again")
+        await choose_editor(page, access_of(page, email))
+        if await role_of(page, email) != "Éditeur":
+            raise RuntimeError(f"still {role or 'without a readable role'}, « Éditeur » expected")
+    else:
+        await dialog.get_by_placeholder("Ajoutez des adresses e-mail").first.fill(email, timeout=8000); await asyncio.sleep(1.5)
+        await press(page.locator("[role=option]").filter(has_text="Inviter " + email).first); await asyncio.sleep(2)
+        role = page.locator('button[role=combobox][aria-label^="Son accès"]')
+        if "Éditeur" not in await role.inner_text(timeout=5000):
+            await choose_editor(page, role)
+            if "Éditeur" not in await role.inner_text(timeout=5000):
+                raise RuntimeError("the role did not change to « Éditeur »: invitation not sent")
+        await press(page.locator(f'button[aria-label="Envoyer une invitation à {email}"]'))
+        await asyncio.sleep(3)
+    await check_shared(page, email, slug)
+    return "ok", title
 
 
 async def settled_title(page, slug):

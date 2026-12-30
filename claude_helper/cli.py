@@ -37,6 +37,7 @@ def parser():
     s.add_argument("--all", action="store_true", help="every open session")
     s.add_argument("--force", action="store_true", help="do not wait for a session to be idle")
     s.add_argument("--to", metavar="PROFILE", help="relaunch on this profile instead (the current profile is unchanged)")
+    s.add_argument("--model", metavar="MODEL", help="resume on this model: it stays with each session, the default is unchanged")
     s = psub.add_parser("init", help="create ~/.claude-<name> and link it to the main profile")
     s.add_argument("name")
     s = psub.add_parser("sync", help="lay the links again, reconcile the MCP servers")
@@ -103,7 +104,7 @@ def dispatch(args):
             case "restart":
                 if bool(a.sessions) == a.all:
                     raise SystemExit("claude-helper profile restart: give sessions, or --all")
-                return launch.restart(a.sessions, a.all, a.force, a.to)
+                return launch.restart(a.sessions, a.all, a.force, a.to, a.model)
             case "init":
                 profiles.init(a.name)
             case "sync":

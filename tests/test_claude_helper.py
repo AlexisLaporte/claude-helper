@@ -288,6 +288,14 @@ class Restart(Home):
             self.assertEqual(self.restart("bbbb", every=False, force=False, to="team"), 0)
         launch.detach.assert_called_once_with(["profile", "_restart-worker", "0", "team", "bbbb3333-z"])
 
+    def test_model_is_given_once_to_the_sessions_named(self):
+        self.assertEqual(self.restart("bbbb", every=False, force=False, to=None, model="sonnet"), 0)
+        resume = ["--resume", "bbbb3333-z"]
+        self.assertEqual(launch.take_model_once(["--resume", "aaaa1111-x"]), ["--resume", "aaaa1111-x"])
+        self.assertEqual(launch.take_model_once(["--verbose"]), ["--verbose"])
+        self.assertEqual(launch.take_model_once(["--model", "opus", *resume]), ["--model", "sonnet", *resume])
+        self.assertEqual(launch.take_model_once(resume), resume, "taken once")
+
     def test_worker_relaunches_on_the_own_profile(self):
         with mock.patch.object(launch, "relaunch_when_idle", return_value=2) as when_idle, \
                 mock.patch.object(launch, "notify"):

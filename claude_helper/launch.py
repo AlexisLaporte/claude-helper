@@ -38,6 +38,26 @@ def relaunch_dir():
     return config.state_dir() / "relaunch"
 
 
+def model_once_path(session_id):
+    return config.state_dir() / "model-once" / session_id
+
+
+def take_model_once(args):
+    """`restart --model` leaves the model for the next launch of a session, taken here once: Claude Code then keeps
+    it with the conversation. Left in the command line, it would undo a later /model at every relaunch."""
+    if "--resume" not in args[:-1]:
+        return args
+    path = model_once_path(args[args.index("--resume") + 1])
+    if not path.is_file():
+        return args
+    model = path.read_text().strip()
+    path.unlink()
+    if "--model" in args[:-1]:
+        at = args.index("--model")
+        args = args[:at] + args[at + 2:]
+    return ["--model", model, *args]
+
+
 def switch_log():
     return config.state_dir() / "switch.log"
 
@@ -138,7 +158,7 @@ def run(name, args):
         env.pop("CLAUDE_CONFIG_DIR", None)
     else:
         env["CLAUDE_CONFIG_DIR"] = str(path)
-    code = subprocess.call(claude_command(real, args), env=env)
+    code = subprocess.call(claude_command(real, take_model_once(args)), env=env)
     profiles.sync(name, quiet=True)  # what the session changed goes up to the main profile
     if not marker.exists():
         return exit_code(code)
@@ -304,11 +324,11 @@ RESTART_UNKNOWN = 3   # no open session matches, or the prefix is ambiguous
 RESTART_MANUAL = 4    # open, but neither a launcher nor a kitty window can relaunch it
 
 
-def restart(targets, every=False, force=False, to=None):
+def restart(targets, every=False, force=False, to=None, model=None):
     """Relaunch open sessions on their own profile, or on `to`, with --resume, each one as soon as
     it is idle (a session asking for its own restart is busy until its turn ends). Returns at once,
     0 once the restart is scheduled: the waiting happens in a detached worker. The current profile
-    is left as it is: `to` moves these sessions only."""
+    is left as it is: `to` moves these sessions only. `model` changes their model, not the default."""
     if to:
         require_login(to)
     sessions = live_sessions()
@@ -332,7 +352,12 @@ def restart(targets, every=False, force=False, to=None):
     if not todo:
         grey("no open session to restart")
         return RESTART_UNKNOWN
-    print(f"{len(todo)} session(s) to restart on " + (to or "their profile")
+    if model:
+        for s in todo:
+            path = model_once_path(s["sessionId"])
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(model + "\n")
+    print(f"{len(todo)} session(s) to restart on " + (to or "their profile") + (f", model {model}" if model else "")
           + (f", {len(manual)} left running (no launcher, no kitty window)" if manual else "")
           + (". --force: without waiting." if force else ", each one as soon as it is idle."))
     grey(f"log: {switch_log()}")
